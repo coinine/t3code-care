@@ -155,3 +155,16 @@ Read the matching doc before changing code in that area; code review enforces th
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
+
+## Seep Reverse Lab (Security Audit Toolkit)
+
+This worktree has the Seep Reverse Lab MCP server registered globally (`mcpServers.seep` in T3 Code
+settings, repo cloned at `~/code/githubFile/Seep-Reverse-Lab/`). When the user asks about security
+auditing, reverse engineering, or client-side authorization analysis (CWE-602), use the `seep_*`
+tools rather than re-implementing that analysis by hand.
+
+To verify the local install: call `seep_status` and confirm it reports 38 tools with the correct
+base directory. When the user asks you to review the Seep install itself, inspect
+`~/code/githubFile/Seep-Reverse-Lab/` for repository integrity (main branch, expected files
+`Tool/mcp/seep_mcp_server.py`, `Tool/prompts/`, `Tool/skill/`), check that the MCP registration in
+`~/.t3/userdata/settings.json` points to that path, and confirm `seep_status` succeeds end to end.

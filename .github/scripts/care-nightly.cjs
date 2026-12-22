@@ -452,6 +452,8 @@ function buildNightlyReleaseBody({
     : `[\`${upstreamSha.slice(0, 8)}\`](https://github.com/${UPSTREAM_REPO}/commit/${upstreamSha})`;
   const hasWindows = Array.from(files.keys()).some((name) => name.endsWith("-x64.exe"));
   return [
+    `> **非官方衍生版本（Unofficial Derivative）**：本项目基于 MIT 协议的 [\`${UPSTREAM_REPO}\`](https://github.com/${UPSTREAM_REPO}) 源码构建，与 T3 Tools, Inc. 无关联、未经其官方背书或维护。`,
+    "",
     `> **夜间构建（Nightly / Pre-release）**：自动将 \`${repoSlug}:custom\` 与上游 [\`${UPSTREAM_REPO}\`](https://github.com/${UPSTREAM_REPO}) 最新官方正式版合并至 \`${INTEGRATION_BRANCH}\` 并通过自动化测试后编译。如需晋升为正式 Release，请运行 **Care desktop release** 工作流并指定本标签或默认选择最新 Nightly。`,
     "",
     `- **构建日期**：${date}`,
@@ -513,7 +515,7 @@ async function publishNightly({ github, context, core, meta, assetsDir = "assets
     if (error.status !== 404) throw error;
   }
 
-  const releaseName = `T3 Code (Care) Nightly ${nightlyTag}`;
+  const releaseName = `Care Edition (Unofficial) Nightly ${nightlyTag}`;
   const body = buildNightlyReleaseBody({
     repo,
     customSha,

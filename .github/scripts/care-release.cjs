@@ -462,7 +462,7 @@ async function publish({ github, context, core, meta = {}, assetsDir = "assets" 
         ...repo,
         tag_name: tag,
         target_commitish: commitSha,
-        name: "T3 Code (Care) " + tag,
+        name: "Care Edition (Unofficial) " + tag,
         prerelease: false,
         draft: true,
         make_latest: "true",
@@ -497,7 +497,8 @@ async function publish({ github, context, core, meta = {}, assetsDir = "assets" 
   const marker = "<!-- care-build -->";
   const block = [
     marker,
-    "### Care 桌面安装包",
+    "### Care 桌面安装包（非官方衍生版 / Unofficial Derivative）",
+    "> 本安装包基于 MIT 协议的 [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code) 源码构建，与 T3 Tools, Inc. 无关联、未经其官方背书或维护。",
     ...provenanceLines,
     hasWindows
       ? "Mac 版使用本地签名（未经 Apple 公证）。Windows x64 版未签名。"

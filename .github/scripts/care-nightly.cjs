@@ -150,35 +150,47 @@ async function ensureConflictLabel({ github, repo }) {
   }
 }
 
-async function reportConflict({ github, context, customSha, upstreamSha, upstreamTag, conflicts, runUrl }) {
+function isIssuesDisabledError(error) {
+  return error && (error.status === 410 || /issues are disabled/iu.test(String(error.message || "")));
+}
+
+async function reportConflict({ github, context, core, customSha, upstreamSha, upstreamTag, conflicts, runUrl }) {
   assertSha(customSha, "custom");
   assertSha(upstreamSha, "upstream");
   const repo = context.repo;
-  await ensureConflictLabel({ github, repo });
   const body = buildConflictIssueBody({ repo, customSha, upstreamSha, upstreamTag, conflicts, runUrl });
-  const { data: openIssues } = await github.rest.issues.listForRepo({
-    ...repo,
-    state: "open",
-    labels: CONFLICT_LABEL,
-    per_page: 10,
-  });
-  const existing = openIssues.find((issue) => !issue.pull_request);
-  if (existing) {
-    await github.rest.issues.update({
+  try {
+    await ensureConflictLabel({ github, repo });
+    const { data: openIssues } = await github.rest.issues.listForRepo({
       ...repo,
-      issue_number: existing.number,
+      state: "open",
+      labels: CONFLICT_LABEL,
+      per_page: 10,
+    });
+    const existing = openIssues.find((issue) => !issue.pull_request);
+    if (existing) {
+      await github.rest.issues.update({
+        ...repo,
+        issue_number: existing.number,
+        title: CONFLICT_TITLE,
+        body,
+      });
+      return { action: "updated", number: existing.number, body };
+    }
+    const { data: created } = await github.rest.issues.create({
+      ...repo,
       title: CONFLICT_TITLE,
       body,
+      labels: [CONFLICT_LABEL],
     });
-    return { action: "updated", number: existing.number };
+    return { action: "created", number: created.number, body };
+  } catch (error) {
+    if (!isIssuesDisabledError(error)) throw error;
+    if (core && core.notice) {
+      core.notice("Issues are disabled on this repository; writing conflict report to job summary instead.");
+    }
+    return { action: "summary-only", number: null, body };
   }
-  const { data: created } = await github.rest.issues.create({
-    ...repo,
-    title: CONFLICT_TITLE,
-    body,
-    labels: [CONFLICT_LABEL],
-  });
-  return { action: "created", number: created.number };
 }
 
 async function resolveConflictIssue({ github, context, mergedSha, customSha, upstreamSha, upstreamTag }) {
@@ -186,12 +198,18 @@ async function resolveConflictIssue({ github, context, mergedSha, customSha, ups
   assertSha(customSha, "custom");
   assertSha(upstreamSha, "upstream");
   const repo = context.repo;
-  const { data: openIssues } = await github.rest.issues.listForRepo({
-    ...repo,
-    state: "open",
-    labels: CONFLICT_LABEL,
-    per_page: 10,
-  });
+  let openIssues;
+  try {
+    ({ data: openIssues } = await github.rest.issues.listForRepo({
+      ...repo,
+      state: "open",
+      labels: CONFLICT_LABEL,
+      per_page: 10,
+    }));
+  } catch (error) {
+    if (isIssuesDisabledError(error)) return null;
+    throw error;
+  }
   const existing = openIssues.find((issue) => !issue.pull_request);
   if (!existing) return null;
   await github.rest.issues.createComment({

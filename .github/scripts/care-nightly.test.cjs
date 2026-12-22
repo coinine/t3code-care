@@ -172,7 +172,8 @@ test("reportConflict creates a single deduplicated issue, updates it on repeat, 
     conflicts: ["apps/web/src/App.tsx", "package.json"],
     runUrl: "https://github.com/feaio/t3code-care/actions/runs/1",
   });
-  assert.deepEqual(first, { action: "created", number: 1 });
+  assert.equal(first.action, "created");
+  assert.equal(first.number, 1);
   assert.deepEqual(issues[0].labels, [CONFLICT_LABEL]);
   assert.match(issues[0].body, /v0\.1\.17/);
 
@@ -185,7 +186,8 @@ test("reportConflict creates a single deduplicated issue, updates it on repeat, 
     conflicts: ["package.json"],
     runUrl: "https://github.com/feaio/t3code-care/actions/runs/2",
   });
-  assert.deepEqual(second, { action: "updated", number: 1 });
+  assert.equal(second.action, "updated");
+  assert.equal(second.number, 1);
   assert.equal(issues.length, 1);
   assert.match(issues[0].body, /v0\.1\.18/);
 

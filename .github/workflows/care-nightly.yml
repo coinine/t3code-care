@@ -42,11 +42,15 @@ jobs:
           ref: custom
           fetch-depth: 0
           token: ${{ secrets.UPSTREAM_PR_TOKEN || github.token }}
+      - name: Stage nightly helper scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/care-scripts"
+          cp .github/scripts/care-release.cjs .github/scripts/care-nightly.cjs "$RUNNER_TEMP/care-scripts/"
       - id: upstream_release
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
-            await require('./.github/scripts/care-nightly.cjs').resolveLatestUpstreamRelease({
+            await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).resolveLatestUpstreamRelease({
               github,
               core,
             })
@@ -93,7 +97,7 @@ jobs:
           UPSTREAM_TAG: ${{ steps.upstream_release.outputs.upstream_tag }}
         with:
           script: |
-            await require('./.github/scripts/care-nightly.cjs').checkSkip({
+            await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).checkSkip({
               github,
               context,
               core,
@@ -114,7 +118,7 @@ jobs:
           if git merge --no-edit -m "chore(nightly): merge upstream pingdotgg/t3code ${UPSTREAM_TAG}" "$UPSTREAM_SHA"; then
             merged_sha="$(git rev-parse HEAD)"
             raw_version="$(node -p "require('./apps/desktop/package.json').version")"
-            base_version="$(node -e "console.log(require('./.github/scripts/care-nightly.cjs').normalizeBaseVersion(process.argv[1]))" "$raw_version")"
+            base_version="$(node -e "console.log(require(process.env.RUNNER_TEMP + '/care-scripts/care-nightly.cjs').normalizeBaseVersion(process.argv[1]))" "$raw_version")"
             build_date="$(TZ=Asia/Shanghai date +%Y-%m-%d)"
             compact_date="${build_date//-/}"
             care_version="nightly-${compact_date}-${merged_sha:0:8}"
@@ -147,16 +151,18 @@ jobs:
             const conflicts = fs.existsSync(`${process.env.RUNNER_TEMP}/conflicts.txt`)
               ? fs.readFileSync(`${process.env.RUNNER_TEMP}/conflicts.txt`, 'utf8').split(/\r?\n/u).filter(Boolean)
               : [];
-            const res = await require('./.github/scripts/care-nightly.cjs').reportConflict({
+            const res = await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).reportConflict({
               github,
               context,
+              core,
               customSha: process.env.CUSTOM_SHA,
               upstreamSha: process.env.UPSTREAM_SHA,
               upstreamTag: process.env.UPSTREAM_TAG,
               conflicts,
               runUrl: process.env.RUN_URL,
             });
-            core.warning(`Upstream release merge conflicted (${conflicts.length} files). ${res.action} issue #${res.number}.`);
+            await core.summary.addRaw(res.body).write();
+            core.warning(`Upstream release merge conflicted (${conflicts.length} files). ${res.action}${res.number ? ' issue #' + res.number : ''}.`);
       - name: Close resolved conflict issue
         if: steps.merge.outputs.should_build == 'true'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
@@ -167,7 +173,7 @@ jobs:
           UPSTREAM_TAG: ${{ steps.upstream_release.outputs.upstream_tag }}
         with:
           script: |
-            await require('./.github/scripts/care-nightly.cjs').resolveConflictIssue({
+            await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).resolveConflictIssue({
               github,
               context,
               mergedSha: process.env.MERGED_SHA,

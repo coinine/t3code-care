@@ -37,7 +37,7 @@ jobs:
       date: ${{ steps.merge.outputs.date }}
       care_version: ${{ steps.merge.outputs.care_version }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa451551a30e30af803 # v6.1.0
+      - uses: actions/checkout@v4
         with:
           ref: custom
           fetch-depth: 0
@@ -181,7 +181,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - &checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa451551a30e30af803 # v6.1.0
+        uses: actions/checkout@v4
         with:
           ref: ${{ needs.sync.outputs.merged_sha }}
           sparse-checkout: |

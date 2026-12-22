@@ -29,6 +29,7 @@ import {
   DEFAULT_CARE_UPDATE_REPOSITORY,
   GitHubReleasesResponseSchema,
   normalizeCareVersion,
+  parseCareVersion,
   selectNewerCareUpdate,
 } from "./careReleases.ts";
 
@@ -38,7 +39,7 @@ declare const __T3CODE_BUILD_CARE_UPDATE_REPOSITORY__: string | undefined;
 const STARTUP_CHECK_DELAY = Duration.seconds(15);
 const POLL_CHECK_INTERVAL = Duration.hours(4);
 const FETCH_TIMEOUT = Duration.seconds(15);
-const GITHUB_RELEASES_LIMIT = 15;
+const GITHUB_RELEASES_LIMIT = 25;
 
 const { logInfo, logWarning } = DesktopObservability.makeComponentLogger("care-updater");
 
@@ -79,6 +80,7 @@ export const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
 
   const currentVersion = resolveBuiltCareVersion(environment.appVersion);
+  const currentChannel = parseCareVersion(currentVersion)?.isNightly ? "nightly" : "latest";
   const repository = resolveCareRepository();
   const isDisabled = config.disableAutoUpdate;
   const disabledMessage = isDisabled
@@ -88,7 +90,7 @@ export const make = Effect.gen(function* () {
   const initialState: DesktopUpdateState = {
     enabled: !isDisabled,
     status: isDisabled ? "disabled" : "idle",
-    channel: "latest",
+    channel: currentChannel,
     currentVersion,
     hostArch: environment.runtimeInfo.hostArch,
     appArch: environment.runtimeInfo.appArch,

@@ -1,9 +1,10 @@
 import type { DesktopRuntimeArch, DesktopUpdateReleaseNote } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-export const DEFAULT_CARE_UPDATE_REPOSITORY = "As-Care/t3code-care";
+export const DEFAULT_CARE_UPDATE_REPOSITORY = "coinine/t3code-care";
 
-const CARE_VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-care\.(\d+))?$/u;
+const CARE_VERSION_PATTERN =
+  /^v?(\d+)\.(\d+)\.(\d+)(?:-(?:care\.(\d+)|nightly\.(\d{8})\.(\d+)))?$/u;
 const MAX_CARE_RELEASE_NOTE_GROUPS = 4;
 const MAX_CARE_RELEASE_NOTE_ITEMS = 8;
 const MAX_CARE_RELEASE_NOTE_ITEM_LENGTH = 220;
@@ -12,9 +13,14 @@ export interface ParsedCareVersion {
   readonly major: number;
   readonly minor: number;
   readonly patch: number;
-  /** 0 for a plain base release like `0.1.16`, positive for `-care.N` revisions. */
+  /** 0 for a plain base or nightly release, positive for `-care.N` revisions. */
   readonly care: number;
+  /** Numeric YYYYMMDD for `-nightly.YYYYMMDD.N`, 0 otherwise. */
+  readonly nightlyDate: number;
+  /** Positive build/run number for `-nightly.YYYYMMDD.N`, 0 otherwise. */
+  readonly nightlyBuild: number;
   readonly isCare: boolean;
+  readonly isNightly: boolean;
   readonly normalized: string;
 }
 
@@ -46,29 +52,58 @@ export function parseCareVersion(raw: string | null | undefined): ParsedCareVers
   const minor = Number(match[2]);
   const patch = Number(match[3]);
   const hasCare = match[4] !== undefined;
+  const hasNightly = match[5] !== undefined && match[6] !== undefined;
   const care = hasCare ? Number(match[4]) : 0;
+  const nightlyDate = hasNightly ? Number(match[5]) : 0;
+  const nightlyBuild = hasNightly ? Number(match[6]) : 0;
   if (
     !Number.isSafeInteger(major) ||
     !Number.isSafeInteger(minor) ||
     !Number.isSafeInteger(patch) ||
-    !Number.isSafeInteger(care)
+    !Number.isSafeInteger(care) ||
+    !Number.isSafeInteger(nightlyDate) ||
+    !Number.isSafeInteger(nightlyBuild)
   ) {
     return null;
   }
   const normalized = hasCare
     ? `${major}.${minor}.${patch}-care.${care}`
-    : `${major}.${minor}.${patch}`;
-  return { major, minor, patch, care, isCare: hasCare, normalized };
+    : hasNightly
+      ? `${major}.${minor}.${patch}-nightly.${match[5]}.${nightlyBuild}`
+      : `${major}.${minor}.${patch}`;
+  return {
+    major,
+    minor,
+    patch,
+    care,
+    nightlyDate,
+    nightlyBuild,
+    isCare: hasCare,
+    isNightly: hasNightly,
+    normalized,
+  };
 }
 
 export function normalizeCareVersion(raw: string): string {
   return parseCareVersion(raw)?.normalized ?? raw.trim().replace(/^v/u, "");
 }
 
-export function compareCareVersions(a: ParsedCareVersion, b: ParsedCareVersion): number {
+function compareBaseSemver(a: ParsedCareVersion, b: ParsedCareVersion): number {
   if (a.major !== b.major) return a.major - b.major;
   if (a.minor !== b.minor) return a.minor - b.minor;
-  if (a.patch !== b.patch) return a.patch - b.patch;
+  return a.patch - b.patch;
+}
+
+export function compareCareVersions(a: ParsedCareVersion, b: ParsedCareVersion): number {
+  const baseDiff = compareBaseSemver(a, b);
+  if (baseDiff !== 0) return baseDiff;
+  if (a.isNightly && b.isNightly) {
+    if (a.nightlyDate !== b.nightlyDate) return a.nightlyDate - b.nightlyDate;
+    return a.nightlyBuild - b.nightlyBuild;
+  }
+  const rank = (version: ParsedCareVersion) => (version.isCare ? 2 : version.isNightly ? 1 : 0);
+  const rankDiff = rank(a) - rank(b);
+  if (rankDiff !== 0) return rankDiff;
   return a.care - b.care;
 }
 
@@ -124,10 +159,9 @@ export function parseCareReleaseNote(
   release: Pick<GitHubRelease, "body" | "published_at">,
   version: string,
 ): DesktopUpdateReleaseNote {
-  const body = (release.body ?? "").replace(
-    /<!--\s*care-build\s*-->[\s\S]*?<!--\s*\/care-build\s*-->/gu,
-    "",
-  );
+  const body = (release.body ?? "")
+    .replace(/<!--\s*care-build\s*-->[\s\S]*?<!--\s*\/care-build\s*-->/gu, "")
+    .replace(/<!--\s*care-nightly-meta\b[\s\S]*?-->/gu, "");
   const items: string[] = [];
   let totalItems = 0;
 
@@ -176,7 +210,17 @@ export function selectNewerCareUpdate(input: {
     .filter((release) => release.draft !== true && isSafeHttpsUrl(release.html_url))
     .flatMap((release) => {
       const parsed = parseCareVersion(release.tag_name);
-      if (!parsed || !parsed.isCare) return [];
+      if (!parsed) return [];
+      if (current.isNightly) {
+        // Nightly builds follow newer Nightly prereleases and any higher-base stable Care release.
+        const isEligibleNightly = parsed.isNightly && compareCareVersions(parsed, current) > 0;
+        const isHigherBaseStable =
+          parsed.isCare && release.prerelease !== true && compareBaseSemver(parsed, current) > 0;
+        if (!isEligibleNightly && !isHigherBaseStable) return [];
+        return [{ release, parsed }];
+      }
+      // Stable Care builds only follow published, non-prerelease `-care.N` releases.
+      if (!parsed.isCare || release.prerelease === true) return [];
       if (compareCareVersions(parsed, current) <= 0) return [];
       return [{ release, parsed }];
     })

@@ -19,6 +19,7 @@ import {
   checkCodexProviderStatus,
   codexCustomEndpoint,
   codexRoutesSpendNativeQuota,
+  codexSupportedRuntimeModes,
   extractCodexSubscriptionFromIdToken,
   makeCodexSkillsProbe,
   mapCodexModelCapabilities,
@@ -398,4 +399,20 @@ it("extracts ChatGPT subscription dates from a Codex id_token JWT", () => {
   });
   assert.deepStrictEqual(extractCodexSubscriptionFromIdToken("not-a-jwt"), {});
   assert.deepStrictEqual(extractCodexSubscriptionFromIdToken(undefined), {});
+});
+
+it("offers only the modes whose sandbox Codex's managed requirements allow", () => {
+  assert.deepStrictEqual(
+    codexSupportedRuntimeModes({
+      requirements: { allowedSandboxModes: ["read-only", "workspace-write"] },
+    }),
+    ["approval-required", "auto-accept-edits", "auto"],
+  );
+  assert.deepStrictEqual(
+    codexSupportedRuntimeModes({ requirements: { allowedSandboxModes: ["workspace-write"] } }),
+    ["auto-accept-edits", "auto"],
+  );
+  assert.strictEqual(codexSupportedRuntimeModes({ requirements: null }), undefined);
+  assert.strictEqual(codexSupportedRuntimeModes({ requirements: {} }), undefined);
+  assert.strictEqual(codexSupportedRuntimeModes(undefined), undefined);
 });

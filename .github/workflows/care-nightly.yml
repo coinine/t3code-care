@@ -459,8 +459,17 @@ jobs:
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git fetch --depth=1 --filter=blob:none --no-tags origin "$GITHUB_SHA"
           git checkout FETCH_HEAD -- .github/scripts/care-release.cjs .github/scripts/care-nightly.cjs
+      - id: token_check
+        env:
+          UPSTREAM_PR_TOKEN: ${{ secrets.UPSTREAM_PR_TOKEN }}
+        run: |
+          if [[ -n "$UPSTREAM_PR_TOKEN" ]]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Create or update daily PR to As-Care/t3code-care
-        if: ${{ secrets.UPSTREAM_PR_TOKEN != '' }}
+        if: steps.token_check.outputs.has_token == 'true'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           github-token: ${{ secrets.UPSTREAM_PR_TOKEN }}
@@ -482,7 +491,7 @@ jobs:
             });
             core.notice(`Upstream PR to As-Care/t3code-care: ${res.action}${res.url ? ' ' + res.url : ''}`);
       - name: Provide one-click PR link when UPSTREAM_PR_TOKEN is not configured
-        if: ${{ secrets.UPSTREAM_PR_TOKEN == '' }}
+        if: steps.token_check.outputs.has_token != 'true'
         run: |
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY#*/}"

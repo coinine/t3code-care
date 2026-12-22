@@ -41,6 +41,7 @@ jobs:
         with:
           ref: custom
           fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_PR_TOKEN || github.token }}
       - id: upstream_release
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
@@ -77,9 +78,10 @@ jobs:
           echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
 
           # Keep origin/main synced with the latest official release commit when fast-forwardable.
+          # Non-fatal because GITHUB_TOKEN cannot push commits modifying .github/workflows/* without a PAT (workflow scope).
           if git merge-base --is-ancestor origin/main "$upstream_sha"; then
             if [[ "$(git rev-parse origin/main)" != "$upstream_sha" ]]; then
-              git push origin "${upstream_sha}:refs/heads/main"
+              git push origin "${upstream_sha}:refs/heads/main" || echo "::warning::Skipping origin/main sync (requires UPSTREAM_PR_TOKEN with workflow scope when upstream modifies .github/workflows/*)."
             fi
           fi
       - id: skip_check

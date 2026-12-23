@@ -14,8 +14,7 @@ This repository (`coinine/t3code-care`, and any future fork of it) tracks offici
 ## Automated Nightly Pipeline (`.github/workflows/care-nightly.yml`)
 
 - **Schedule**:
-  - Every 15 minutes (`7,22,37,52 * * * *` UTC): lightweight check for new official `pingdotgg/t3code` releases.
-  - Twice daily at 09:17 & 21:17 UTC+8 (`17 1,13 * * *` UTC): full sync & health verification.
+  - Every hour (`17 * * * *` UTC, off the `:00` peak; naturally covers 09:17 & 21:17 UTC+8): checks for new official `pingdotgg/t3code` stable releases, syncs `main`/`integration`, and skips compilation automatically when unchanged.
   - Push to `custom` and manual `workflow_dispatch` (with optional `force` & `build_windows`).
 - **Behavior on conflict**:
   - `main` continues mirroring upstream.

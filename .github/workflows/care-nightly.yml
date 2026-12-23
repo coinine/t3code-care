@@ -3,10 +3,9 @@ run-name: Care · nightly · ${{ inputs.force && 'force' || github.event_name }}
 
 on:
   schedule:
-    # Lightweight check every 15 minutes for new official pingdotgg/t3code releases.
-    - cron: "7,22,37,52 * * * *"
-    # Full twice-daily sync and verification at 09:17 and 21:17 UTC+8 (01:17 & 13:17 UTC).
-    - cron: "17 1,13 * * *"
+    # Hourly check for new official pingdotgg/t3code releases (at :17 UTC to avoid top-of-hour
+    # GitHub Actions load spikes; naturally covers 09:17 & 21:17 UTC+8).
+    - cron: "17 * * * *"
   push:
     branches: [custom]
   workflow_dispatch:

@@ -4,7 +4,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import {
   CopyIcon,
   EllipsisIcon,
@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 
 import type { useProjectPin } from "../../hooks/useProjectGroupUpdate";
-import { m } from "../../i18n/messages";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { readLocalApi } from "../../localApi";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -41,6 +40,7 @@ export function SidebarProjectFolderMenu(props: {
 }) {
   const { group, rowId, open, onOpenChange, onOpenSettings } = props;
   const gt = useGT();
+  const m = useMessages();
   const { canPinProjectGroup, canRenameProjectGroup, setProjectGroupPinned } = props.projectActions;
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, {
     reportFailure: false,

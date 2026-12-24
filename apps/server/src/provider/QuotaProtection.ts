@@ -85,6 +85,23 @@ export class QuotaProtection extends Context.Service<
   }
 >()("t3/provider/QuotaProtection") {}
 
+export const layerTest = (overrides: Partial<Context.Service.Shape<typeof QuotaProtection>> = {}) =>
+  Layer.succeed(
+    QuotaProtection,
+    QuotaProtection.of({
+      getProviders: Effect.succeed([]),
+      providerChanges: Stream.empty,
+      setPolicy: Effect.fn("QuotaProtection.test.setPolicy")(() => Effect.succeed(false)),
+      resolve: Effect.fn("QuotaProtection.test.resolve")(() => Effect.succeed(false)),
+      parkIfNeeded: Effect.fn("QuotaProtection.test.parkIfNeeded")(() => Effect.succeed(false)),
+      isParked: Effect.fn("QuotaProtection.test.isParked")(() => Effect.succeed(false)),
+      allowAuxiliary: Effect.fn("QuotaProtection.test.allowAuxiliary")(() => Effect.succeed(true)),
+      reconcile: Effect.void,
+      monitor: Effect.void,
+      ...overrides,
+    }),
+  );
+
 const make = Effect.gen(function* () {
   const registry = yield* ProviderRegistry;
   const sql = yield* SqlClient.SqlClient;
@@ -237,7 +254,7 @@ const make = Effect.gen(function* () {
         WHERE effect_id=${task.effectId} AND status='pending' AND available_at=${parkedAt} RETURNING effect_id`;
       count += rows.length;
     }
-    if (count) yield* outbox.notifyAvailable(count);
+    if (count) yield* outbox.notifyAvailable(undefined, count);
   });
   const reconcile = Effect.suspend(() =>
     active()

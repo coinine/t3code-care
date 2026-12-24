@@ -31,7 +31,7 @@ const connectConfig: DesktopBridge["connectConfig"] =
   clerkPublishableKey && clerkJwtTemplate && relayUrl
     ? { clerkPublishableKey, clerkJwtTemplate, relayUrl }
     : null;
-const CARE_VERSION_TAG_PATTERN = /^v?\d+\.\d+\.\d+-care\.\d+$/u;
+const CARE_VERSION_TAG_PATTERN = /^v?\d+\.\d+\.\d+-(?:care\.\d+|nightly\.\d{8}\.\d+)$/u;
 
 function resolveCareBuildVersion(): string {
   for (const candidate of [
@@ -65,7 +65,7 @@ function resolveCareBuildVersion(): string {
 
 const careBuildVersion = resolveCareBuildVersion();
 const careUpdateRepository =
-  process.env.T3CODE_DESKTOP_UPDATE_REPOSITORY?.trim() || "As-Care/t3code-care";
+  process.env.T3CODE_DESKTOP_UPDATE_REPOSITORY?.trim() || "coinine/t3code-care";
 const publicConfigDefine = {
   __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(clerkPublishableKey ?? ""),
   __T3CODE_BUILD_CONNECT_CONFIG__: JSON.stringify(connectConfig),

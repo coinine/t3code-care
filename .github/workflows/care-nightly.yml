@@ -1,0 +1,570 @@
+name: Care nightly build
+run-name: Care · nightly · ${{ inputs.force && 'force' || github.event_name }}
+
+on:
+  schedule:
+    # Hourly check for new official pingdotgg/t3code releases (at :17 UTC to avoid top-of-hour
+    # GitHub Actions load spikes; naturally covers 09:17 & 21:17 UTC+8).
+    - cron: "17 * * * *"
+  push:
+    branches: [custom]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "即使上游官方 Release 与 custom 无新提交也强制重新编译"
+        type: boolean
+        default: false
+        required: false
+      build_windows:
+        description: "同时构建 Windows x64 安装包（可选，失败不会阻断 macOS 发布）"
+        type: boolean
+        default: false
+        required: false
+      mac_runner:
+        description: "macOS ARM64 运行器标签（默认 macos-26）"
+        type: choice
+        options: [macos-26, macos-15, macos-latest]
+        default: macos-26
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: care-nightly
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+    outputs:
+      should_build: ${{ steps.plan_build.outputs.should_build }}
+      integration_sha: ${{ steps.integrate.outputs.integration_sha }}
+      custom_sha: ${{ steps.fetch.outputs.custom_sha }}
+      upstream_sha: ${{ steps.fetch.outputs.upstream_sha }}
+      upstream_tag: ${{ steps.upstream_release.outputs.upstream_tag }}
+      base_version: ${{ steps.upstream_release.outputs.upstream_version }}
+      date: ${{ steps.plan_build.outputs.date }}
+      nightly_version: ${{ steps.plan_build.outputs.nightly_version }}
+      nightly_tag: ${{ steps.plan_build.outputs.nightly_tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: custom
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - name: Stage trusted helper scripts from default branch
+        run: |
+          mkdir -p "$RUNNER_TEMP/care-scripts"
+          cp .github/scripts/care-release.cjs .github/scripts/care-nightly.cjs "$RUNNER_TEMP/care-scripts/"
+
+      - id: upstream_release
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          retries: 3
+          script: |
+            await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).resolveLatestUpstreamRelease({
+              github,
+              core,
+            })
+
+      - id: fetch
+        env:
+          UPSTREAM_TAG: ${{ steps.upstream_release.outputs.upstream_tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/pingdotgg/t3code.git
+          git fetch --no-tags upstream "refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}"
+          git fetch --no-tags origin main custom
+          git fetch --no-tags origin integration || true
+
+          custom_sha="$(git rev-parse origin/custom)"
+          upstream_sha="$(git rev-parse "${UPSTREAM_TAG}^{commit}")"
+          echo "custom_sha=$custom_sha" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
+
+          # Keep origin/main as a strict fast-forward mirror of the latest official pingdotgg/t3code release.
+          main_sha="$(git rev-parse origin/main)"
+          if [[ "$main_sha" != "$upstream_sha" ]]; then
+            if ! git merge-base --is-ancestor "$main_sha" "$upstream_sha"; then
+              echo "::error::origin/main ($main_sha) is not an ancestor of upstream $UPSTREAM_TAG ($upstream_sha). Refusing force-push." >&2
+              exit 1
+            fi
+            if ! git push origin "${upstream_sha}:refs/heads/main"; then
+              echo "::error::Failed to fast-forward origin/main to $UPSTREAM_TAG ($upstream_sha). Configure repository secret SYNC_TOKEN (PAT with Contents: write + Workflows: write) when upstream modifies .github/workflows/*." >&2
+              exit 1
+            fi
+            git push origin "refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}" || true
+          fi
+
+      - id: integrate
+        env:
+          CUSTOM_SHA: ${{ steps.fetch.outputs.custom_sha }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          UPSTREAM_TAG: ${{ steps.upstream_release.outputs.upstream_tag }}
+        run: |
+          set -euo pipefail
+          if git show-ref --verify --quiet refs/remotes/origin/integration; then
+            git checkout -B integration origin/integration
+          else
+            git checkout -B integration origin/custom
+          fi
+
+          # Never touch custom. Merge custom and upstream main into the long-running integration branch.
+          if ! git merge-base --is-ancestor "$CUSTOM_SHA" HEAD; then
+            if ! git merge --no-edit -m "chore(integration): merge custom ${CUSTOM_SHA:0:8}" "$CUSTOM_SHA"; then
+              git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt" || true
+              git merge --abort || true
+              echo "conflict=true" >> "$GITHUB_OUTPUT"
+              echo "conflict_stage=merge-custom" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          if ! git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            if ! git merge --no-edit -m "chore(integration): merge upstream pingdotgg/t3code ${UPSTREAM_TAG}" "$UPSTREAM_SHA"; then
+              git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt" || true
+              git merge --abort || true
+              echo "conflict=true" >> "$GITHUB_OUTPUT"
+              echo "conflict_stage=merge-upstream" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          # Hard invariant: integration HEAD must contain both custom and the official upstream release.
+          git merge-base --is-ancestor "$CUSTOM_SHA" HEAD
+          git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD
+
+          integration_sha="$(git rev-parse HEAD)"
+          remote_integration_sha="$(git rev-parse origin/integration 2>/dev/null || echo "")"
+          if [[ "$integration_sha" != "$remote_integration_sha" ]]; then
+            if ! git push origin "HEAD:refs/heads/integration"; then
+              echo "::error::Failed to push integration branch ($integration_sha). Configure repository secret SYNC_TOKEN (Contents: write + Workflows: write) when merge touches .github/workflows/*." >&2
+              exit 1
+            fi
+          fi
+
+          echo "conflict=false" >> "$GITHUB_OUTPUT"
+          echo "integration_sha=$integration_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Report merge conflict and pause Nightly release
+        if: steps.integrate.outputs.conflict == 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          CUSTOM_SHA: ${{ steps.fetch.outputs.custom_sha }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          UPSTREAM_TAG: ${{ steps.upstream_release.outputs.upstream_tag }}
+          CONFLICT_STAGE: ${{ steps.integrate.outputs.conflict_stage }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const conflicts = fs.existsSync(`${process.env.RUNNER_TEMP}/conflicts.txt`)
+              ? fs.readFileSync(`${process.env.RUNNER_TEMP}/conflicts.txt`, 'utf8').split(/\r?\n/u).filter(Boolean)
+              : [];
+            const res = await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).reportConflict({
+              github,
+              context,
+              core,
+              customSha: process.env.CUSTOM_SHA,
+              upstreamSha: process.env.UPSTREAM_SHA,
+              upstreamTag: process.env.UPSTREAM_TAG,
+              stage: process.env.CONFLICT_STAGE,
+              conflicts,
+              runUrl: process.env.RUN_URL,
+            });
+            await core.summary.addRaw(res.body).write();
+            core.warning(`Integration merge conflicted (${conflicts.length} files). Nightly release paused; previous release retained. Issue action: ${res.action}${res.number ? ' #' + res.number : ''}.`);
+
+      - name: Close resolved conflict issue
+        if: steps.integrate.outputs.conflict == 'false'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          INTEGRATION_SHA: ${{ steps.integrate.outputs.integration_sha }}
+          CUSTOM_SHA: ${{ steps.fetch.outputs.custom_sha }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          UPSTREAM_TAG: ${{ steps.upstream_release.outputs.upstream_tag }}
+        with:
+          script: |
+            await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).resolveConflictIssue({
+              github,
+              context,
+              integrationSha: process.env.INTEGRATION_SHA,
+              customSha: process.env.CUSTOM_SHA,
+              upstreamSha: process.env.UPSTREAM_SHA,
+              upstreamTag: process.env.UPSTREAM_TAG,
+            });
+
+      - id: skip_check
+        if: steps.integrate.outputs.conflict == 'false'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          FORCE_BUILD: ${{ inputs.force || 'false' }}
+          CUSTOM_SHA: ${{ steps.fetch.outputs.custom_sha }}
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          INTEGRATION_SHA: ${{ steps.integrate.outputs.integration_sha }}
+          UPSTREAM_TAG: ${{ steps.upstream_release.outputs.upstream_tag }}
+        with:
+          retries: 3
+          script: |
+            await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).checkSkip({
+              github,
+              context,
+              core,
+              force: process.env.FORCE_BUILD,
+              customSha: process.env.CUSTOM_SHA,
+              upstreamSha: process.env.UPSTREAM_SHA,
+              integrationSha: process.env.INTEGRATION_SHA,
+              upstreamTag: process.env.UPSTREAM_TAG,
+            })
+
+      - id: plan_build
+        env:
+          CONFLICT: ${{ steps.integrate.outputs.conflict }}
+          SKIP: ${{ steps.skip_check.outputs.skip || 'true' }}
+          BASE_VERSION: ${{ steps.upstream_release.outputs.upstream_version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFLICT" != "false" || "$SKIP" == "true" ]]; then
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          build_date="$(date -u +%Y-%m-%d)"
+          compact_date="${build_date//-/}"
+          nightly_version="$(node -e "console.log(require(process.env.RUNNER_TEMP + '/care-scripts/care-nightly.cjs').formatNightlyVersion({ baseVersion: process.argv[1], compactDate: process.argv[2], runNumber: Number(process.argv[3]) }))" "$BASE_VERSION" "$compact_date" "$RUN_NUMBER")"
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
+          echo "date=$build_date" >> "$GITHUB_OUTPUT"
+          echo "nightly_version=$nightly_version" >> "$GITHUB_OUTPUT"
+          echo "nightly_tag=v$nightly_version" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: sync
+    if: needs.sync.outputs.should_build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.sync.outputs.integration_sha }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - &drop
+        uses: ./.github/actions/drop-checkout-credentials
+      - &setup
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --frozen-lockfile
+      - name: Run workflow, i18n & Care feature verification suite
+        run: |
+          set -euo pipefail
+          node --test .github/scripts/care-release.test.cjs .github/scripts/care-nightly.test.cjs
+          node scripts/i18n-check.ts
+          vp test run \
+            scripts/build-desktop-artifact.test.ts \
+            scripts/lib/server-compile-cache.test.ts \
+            apps/desktop/src/updates/careReleases.test.ts \
+            apps/server/src/persistence/Migrations.test.ts \
+            apps/server/src/persistence/CareMigrations.test.ts \
+            apps/server/src/provider/QuotaProtection.test.ts \
+            apps/server/src/provider/quotaWindowWarmupPolicy.test.ts \
+            apps/server/src/provider/sub2Api.test.ts \
+            apps/server/src/orchestration-v2/NativeChildWorkQuery.test.ts \
+            apps/web/src/components/chat/swarm.logic.test.ts \
+            apps/web/src/components/sidebar/SidebarAccountsQuotaPopover.test.ts \
+            apps/web/src/components/desktopUpdate.logic.test.ts \
+            packages/client-runtime/src/state/usage.test.ts
+          vp run check scripts/build-desktop-artifact.ts scripts/build-desktop-artifact.test.ts
+
+  mac:
+    needs: [sync, check]
+    runs-on: ${{ inputs.mac_runner || 'macos-26' }}
+    timeout-minutes: 50
+    env:
+      NIGHTLY_VERSION: ${{ needs.sync.outputs.nightly_version }}
+      T3CODE_CARE_VERSION: ${{ needs.sync.outputs.nightly_version }}
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+    steps:
+      - *checkout
+      - *drop
+      - name: Select Xcode 26 for Apple Speech SDK
+        run: |
+          set -euo pipefail
+          sdk_major="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null | cut -d. -f1 || echo 0)"
+          if [[ "$sdk_major" -lt 26 ]]; then
+            xcode_app="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1 || true)"
+            if [[ -z "$xcode_app" ]]; then
+              xcode_app="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            fi
+            if [[ -z "$xcode_app" ]]; then
+              echo "No Xcode 26 installation found on runner. Installed Xcodes:" >&2
+              ls -d /Applications/Xcode*.app >&2 || true
+              exit 1
+            fi
+            sudo xcode-select -s "$xcode_app/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+      - *setup
+      - name: Prepare macOS local signing identity
+        env:
+          P12: ${{ secrets.CARE_P12 }}
+          PASSWORD: ${{ secrets.CARE_P12_PASSWORD }}
+          FIXED_IDENTITY: ${{ secrets.CARE_SIGN_IDENTITY || 'EE36BB695F3485DA75DCFAE2B93C26D652D86774' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/care.keychain-db"
+          pass=$(openssl rand -hex 32)
+          trap 'rm -f "$RUNNER_TEMP/care.p12" "$RUNNER_TEMP/ephemeral.key" "$RUNNER_TEMP/ephemeral.cnf"' EXIT
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+
+          if [[ -n "$P12" && -n "$PASSWORD" ]]; then
+            printf %s "$P12" | base64 -D > "$RUNNER_TEMP/care.p12"
+            security import "$RUNNER_TEMP/care.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$keychain" >/dev/null
+            security find-certificate -c 'T3 Code Care Local Signing' -p "$keychain" > "$RUNNER_TEMP/care.pem" || true
+            if [[ -s "$RUNNER_TEMP/care.pem" ]]; then
+              sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/care.pem"
+            fi
+            identity="$FIXED_IDENTITY"
+          else
+            echo "::notice::CARE_P12 not configured; generating an ephemeral local code-signing identity for this Nightly build."
+            cat > "$RUNNER_TEMP/ephemeral.cnf" <<'EOF'
+          [req]
+          distinguished_name = dn
+          x509_extensions = ext
+          prompt = no
+          [dn]
+          CN = T3 Code Care Nightly Local Signing
+          [ext]
+          basicConstraints = critical,CA:FALSE
+          keyUsage = critical,digitalSignature
+          extendedKeyUsage = critical,codeSigning
+          EOF
+            openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+              -keyout "$RUNNER_TEMP/ephemeral.key" \
+              -out "$RUNNER_TEMP/care.pem" \
+              -config "$RUNNER_TEMP/ephemeral.cnf"
+            openssl pkcs12 -export -legacy \
+              -out "$RUNNER_TEMP/care.p12" \
+              -inkey "$RUNNER_TEMP/ephemeral.key" \
+              -in "$RUNNER_TEMP/care.pem" \
+              -passout "pass:$pass"
+            security import "$RUNNER_TEMP/care.p12" -k "$keychain" -P "$pass" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$keychain" >/dev/null
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/care.pem"
+            identity="$(openssl x509 -in "$RUNNER_TEMP/care.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          fi
+
+          security find-identity -v -p codesigning | grep -F "$identity"
+          echo "T3CODE_MACOS_LOCAL_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Build signed macOS ARM64 Nightly DMG
+        run: |
+          export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+          export CPLUS_INCLUDE_PATH="$SDKROOT/usr/include/c++/v1"
+          unset GITHUB_REPOSITORY
+          vp run dist:desktop:artifact --platform mac --target dmg --arch arm64 --build-version "$NIGHTLY_VERSION"
+      - name: Remove temporary signing keychain
+        if: always()
+        timeout-minutes: 2
+        run: |
+          keychain="$RUNNER_TEMP/care.keychain-db"
+          if [[ -f "$keychain" ]]; then
+            security lock-keychain "$keychain"
+            security list-keychains -d user -s "$HOME/Library/Keychains/login.keychain-db"
+            rm -f "$keychain" "$keychain"-*
+          fi
+          rm -f "$RUNNER_TEMP/care.pem" "$RUNNER_TEMP/care.p12"
+      - name: Verify DMG, architecture, version, and launch smoke test
+        run: |
+          set -euo pipefail
+          mkdir -p care-installers
+          image="T3-Code-Care-${NIGHTLY_VERSION}-arm64.dmg"
+          mv release/*.dmg "care-installers/$image"
+          hdiutil verify "care-installers/$image"
+          mount="$RUNNER_TEMP/care-mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "care-installers/$image"
+          trap 'hdiutil detach "$mount" -force' EXIT
+          app="$(find "$mount" -maxdepth 1 -name '*.app' -print -quit)"
+          if [[ -z "$app" ]]; then
+            echo "No .app bundle found inside mounted DMG." >&2
+            ls -la "$mount" >&2
+            exit 1
+          fi
+          exec_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          bundle_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
+          echo "Verified app bundle: $(basename "$app") (executable=$exec_name, version=$bundle_version)"
+          if [[ "$bundle_version" != "$NIGHTLY_VERSION" ]]; then
+            echo "Expected CFBundleShortVersionString=$NIGHTLY_VERSION, got $bundle_version" >&2
+            exit 1
+          fi
+          archs="$(lipo -archs "$app/Contents/MacOS/$exec_name")"
+          echo "Executable architectures: $archs"
+          grep -qw arm64 <<< "$archs"
+          node scripts/smoke-desktop-app.ts --executable "$app/Contents/MacOS/$exec_name"
+          cd care-installers
+          shasum -a 256 "$image" > "$image.sha256"
+      - &upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: care-nightly-${{ runner.os }}
+          path: care-installers/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  wsl:
+    needs: [sync, check]
+    if: inputs.build_windows == true
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VERSION: ${{ needs.sync.outputs.nightly_version }}
+    steps:
+      - *checkout
+      - *drop
+      - *setup
+      - name: Build Linux runtime for Windows
+        run: |
+          set -euo pipefail
+          command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
+          node scripts/update-release-package-versions.ts "$VERSION"
+          vp run --filter t3 build
+          node scripts/apply-web-brand-assets.ts nightly apps/server/dist/client
+          node apps/server/scripts/cli.ts build-exe --verbose
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-unknown-linux-gnu
+          mkdir -p "$RUNNER_TEMP/monitor/linux-x64"
+          cp native/resource-monitor/target/x86_64-unknown-linux-gnu/release/t3-resource-monitor "$RUNNER_TEMP/monitor/linux-x64/"
+          node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$VERSION" --resource-monitor-dir "$RUNNER_TEMP/monitor" --output-dir wsl
+          node scripts/smoke-cli-archive.ts --archive wsl/*.tar.gz --expect-version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-wsl-runtime
+          path: wsl/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  windows:
+    needs: [sync, check, wsl]
+    if: inputs.build_windows == true && needs.wsl.result == 'success'
+    continue-on-error: true
+    runs-on: windows-2025
+    timeout-minutes: 50
+    env:
+      NIGHTLY_VERSION: ${{ needs.sync.outputs.nightly_version }}
+      T3CODE_CARE_VERSION: ${{ needs.sync.outputs.nightly_version }}
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+    steps:
+      - run: git config --global core.longpaths true
+      - *checkout
+      - *drop
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-wsl-runtime
+          path: wsl
+      - name: Build Windows x64 Nightly installer with WSL
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GITHUB_REPOSITORY
+          vp run dist:desktop:artifact --platform win --target nsis --arch x64 --build-version "$NIGHTLY_VERSION" --wsl-runtime "wsl/t3-$NIGHTLY_VERSION-linux-x64.tar.gz"
+          mkdir -p care-installers
+          exe="T3-Code-Care-${NIGHTLY_VERSION}-x64.exe"
+          mv release/*.exe "care-installers/$exe"
+          cd care-installers
+          sha256sum "$exe" > "$exe.sha256"
+      - *upload
+
+  publish:
+    needs: [sync, check, mac, windows]
+    if: >-
+      always() &&
+      needs.sync.outputs.should_build == 'true' &&
+      needs.check.result == 'success' &&
+      needs.mac.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      release_url: ${{ steps.pub.outputs.release_url }}
+    env:
+      CUSTOM_SHA: ${{ needs.sync.outputs.custom_sha }}
+      UPSTREAM_SHA: ${{ needs.sync.outputs.upstream_sha }}
+      UPSTREAM_TAG: ${{ needs.sync.outputs.upstream_tag }}
+      INTEGRATION_SHA: ${{ needs.sync.outputs.integration_sha }}
+      BASE_VERSION: ${{ needs.sync.outputs.base_version }}
+      NIGHTLY_VERSION: ${{ needs.sync.outputs.nightly_version }}
+      NIGHTLY_TAG: ${{ needs.sync.outputs.nightly_tag }}
+      BUILD_DATE: ${{ needs.sync.outputs.date }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Read only trusted publisher scripts from workflow commit
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 --filter=blob:none --no-tags origin "$GITHUB_SHA"
+          git checkout FETCH_HEAD -- .github/scripts/care-release.cjs .github/scripts/care-nightly.cjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: care-nightly-*
+          merge-multiple: true
+          path: assets
+      - name: Re-verify integration branch freshness before publishing
+        env:
+          FORCE_BUILD: ${{ inputs.force || 'false' }}
+        run: |
+          set -euo pipefail
+          if [[ "$FORCE_BUILD" == "true" ]]; then
+            exit 0
+          fi
+          latest_integration="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/integration | awk '{print $1}')"
+          if [[ -n "$latest_integration" && "$latest_integration" != "$INTEGRATION_SHA" ]]; then
+            echo "::notice::integration moved from ${INTEGRATION_SHA:0:8} to ${latest_integration:0:8} while building; skipping stale publish."
+            echo "stale=true" >> "$GITHUB_ENV"
+          fi
+      - id: pub
+        if: env.stale != 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          retries: 3
+          script: |
+            await require('./.github/scripts/care-nightly.cjs').publishNightly({
+              github,
+              context,
+              core,
+              meta: {
+                customSha: process.env.CUSTOM_SHA,
+                upstreamSha: process.env.UPSTREAM_SHA,
+                upstreamTag: process.env.UPSTREAM_TAG,
+                integrationSha: process.env.INTEGRATION_SHA,
+                baseVersion: process.env.BASE_VERSION,
+                nightlyVersion: process.env.NIGHTLY_VERSION,
+                nightlyTag: process.env.NIGHTLY_TAG,
+                date: process.env.BUILD_DATE,
+                runUrl: process.env.RUN_URL,
+              },
+            })

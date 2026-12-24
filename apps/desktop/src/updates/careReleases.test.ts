@@ -140,4 +140,73 @@ describe("careReleases", () => {
       }),
     ).toBeNull();
   });
+
+  it("parses and selects newer Nightly prereleases for Nightly builds while keeping stable builds on Care releases", () => {
+    const n1 = parseCareVersion("v0.1.17-nightly.20261222.1")!;
+    const n2 = parseCareVersion("0.1.17-nightly.20261222.12")!;
+    const n3 = parseCareVersion("v0.1.17-nightly.20261223.1")!;
+    const care1 = parseCareVersion("v0.1.17-care.1")!;
+    const careNext = parseCareVersion("v0.1.18-care.1")!;
+
+    expect(n1.isNightly).toBe(true);
+    expect(n1.isCare).toBe(false);
+    expect(n1.normalized).toBe("0.1.17-nightly.20261222.1");
+    expect(compareCareVersions(n2, n1)).toBeGreaterThan(0);
+    expect(compareCareVersions(n3, n2)).toBeGreaterThan(0);
+    expect(compareCareVersions(careNext, n3)).toBeGreaterThan(0);
+    expect(compareCareVersions(care1, n3)).toBeGreaterThan(0);
+
+    const releases: ReadonlyArray<GitHubRelease> = [
+      {
+        tag_name: "v0.1.17-nightly.20261222.1",
+        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-nightly.20261222.1",
+        draft: false,
+        prerelease: true,
+        body: "- Current nightly\n<!-- care-nightly-meta custom=aaa upstream=bbb integration=ccc -->",
+      },
+      {
+        tag_name: "v0.1.17-nightly.20261223.2",
+        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-nightly.20261223.2",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-23T01:00:00Z",
+        body: "- Newer nightly build",
+        assets: [
+          {
+            name: "T3-Code-Care-0.1.17-nightly.20261223.2-arm64.dmg",
+            browser_download_url:
+              "https://github.com/coinine/t3code-care/releases/download/v0.1.17-nightly.20261223.2/T3-Code-Care-0.1.17-nightly.20261223.2-arm64.dmg",
+          },
+        ],
+      },
+      {
+        tag_name: "v0.1.17-care.1",
+        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-care.1",
+        draft: false,
+        prerelease: false,
+        body: "- Promoted stable release",
+      },
+    ];
+
+    const nightlyUpdate = selectNewerCareUpdate({
+      releases,
+      currentVersion: "0.1.17-nightly.20261222.1",
+      platform: "darwin",
+      arch: "arm64",
+    });
+    expect(nightlyUpdate?.version).toBe("0.1.17-nightly.20261223.2");
+    expect(nightlyUpdate?.downloadUrl).toContain(
+      "T3-Code-Care-0.1.17-nightly.20261223.2-arm64.dmg",
+    );
+
+    // Stable Care builds ignore Nightly prereleases.
+    expect(
+      selectNewerCareUpdate({
+        releases,
+        currentVersion: "0.1.17-care.1",
+        platform: "darwin",
+        arch: "arm64",
+      }),
+    ).toBeNull();
+  });
 });

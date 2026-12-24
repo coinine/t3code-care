@@ -21,9 +21,9 @@ on:
         type: string
         required: false
       build_windows:
-        description: "同时构建 Windows x64 安装包（可选，失败不会阻断 macOS 发布）"
+        description: "同时构建 Windows x64 安装包（默认开启）"
         type: boolean
-        default: false
+        default: true
         required: false
       mac_runner:
         description: "macOS ARM64 运行器标签（默认 macos-26）"
@@ -243,8 +243,7 @@ jobs:
 
   wsl:
     needs: [plan, check]
-    if: inputs.build_windows == true
-    continue-on-error: true
+    if: needs.plan.outputs.mode != 'check' && inputs.build_windows != false && inputs.build_windows != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -276,8 +275,7 @@ jobs:
 
   windows:
     needs: [plan, check, wsl]
-    if: inputs.build_windows == true && needs.wsl.result == 'success'
-    continue-on-error: true
+    if: needs.plan.outputs.mode != 'check' && inputs.build_windows != false && inputs.build_windows != 'false' && needs.wsl.result == 'success'
     runs-on: windows-2025
     timeout-minutes: 50
     env:
@@ -294,6 +292,17 @@ jobs:
           node-version-file: package.json
           cache: false
           run-install: false
+      - name: Resolve package cache path
+        id: package_cache_path
+        shell: pwsh
+        run: '"path=$(vp pm cache dir)" >> $env:GITHUB_OUTPUT'
+      - name: Cache packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.package_cache_path.outputs.path }}
+          key: care-windows-pnpm-v1-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            care-windows-pnpm-v1-
       - run: vp install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -307,18 +316,23 @@ jobs:
           vp run dist:desktop:artifact --platform win --target nsis --arch x64 --build-version "$VERSION" --wsl-runtime "wsl/t3-$VERSION-linux-x64.tar.gz"
           mkdir -p care-installers
           exe="T3-Code-Care-${TAG#v}-x64.exe"
-          mv release/*.exe "care-installers/$exe"
+          mv "release/T3-Code-${VERSION}-x64.exe" "care-installers/$exe"
           cd care-installers
           sha256sum "$exe" > "$exe.sha256"
       - *upload
 
   publish:
-    needs: [plan, check, mac, windows]
+    needs: [plan, check, mac, wsl, windows]
     if: >-
       always() &&
       (needs.plan.outputs.mode == 'release' || needs.plan.outputs.mode == 'update') &&
       needs.check.result == 'success' &&
-      needs.mac.result == 'success'
+      needs.mac.result == 'success' &&
+      (
+        inputs.build_windows == false ||
+        inputs.build_windows == 'false' ||
+        (needs.wsl.result == 'success' && needs.windows.result == 'success')
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -333,6 +347,7 @@ jobs:
       UPSTREAM_TAG: ${{ needs.plan.outputs.upstream_tag }}
       UPSTREAM_SHA: ${{ needs.plan.outputs.upstream_sha }}
       CUSTOM_SHA: ${{ needs.plan.outputs.custom_sha }}
+      REQUIRE_WINDOWS: ${{ inputs.build_windows != false && inputs.build_windows != 'false' }}
     steps:
       - name: Read only trusted publisher scripts and release notes
         run: |
@@ -364,5 +379,6 @@ jobs:
                 upstreamTag: process.env.UPSTREAM_TAG,
                 upstreamSha: process.env.UPSTREAM_SHA,
                 customSha: process.env.CUSTOM_SHA,
+                requireWindows: process.env.REQUIRE_WINDOWS,
               },
             })

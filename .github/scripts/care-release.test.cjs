@@ -164,9 +164,19 @@ test("publish creates stable release tag and publishes macOS ARM64 release from 
         repos: {
           getReleaseByTag: async () => {
             if (!releaseObj) throw Object.assign(new Error("not found"), { status: 404 });
-            return { data: releaseObj };
+            return {
+              data: {
+                ...releaseObj,
+                assets: [...assets.entries()].map(([id, name]) => ({ id, name })),
+              },
+            };
           },
-          getRelease: async () => ({ data: releaseObj }),
+          getRelease: async () => ({
+            data: {
+              ...releaseObj,
+              assets: [...assets.entries()].map(([id, name]) => ({ id, name })),
+            },
+          }),
           createRelease: async (params) => {
             releaseObj = { id: 55, assets: [], body: "Auto notes", ...params };
             return { data: releaseObj };
@@ -190,8 +200,9 @@ test("publish creates stable release tag and publishes macOS ARM64 release from 
             assets.delete(asset_id);
           },
           updateRelease: async (params) => {
+            Object.assign(releaseObj, params);
             publishedRelease = params;
-            return { data: params };
+            return { data: releaseObj };
           },
         },
       },
@@ -222,6 +233,58 @@ test("publish creates stable release tag and publishes macOS ARM64 release from 
     assert.equal(publishedRelease.make_latest, "true");
     assert.match(publishedRelease.body, new RegExp(NIGHTLY_TAG));
     assert.deepEqual([...assets.values()].sort(), [dmgName, `${dmgName}.sha256`]);
+
+    await assert.rejects(
+      publish({
+        github,
+        context: {
+          repo: { owner: "coinine", repo: "t3code-care" },
+          runId: 100,
+          sha: INTEGRATION_SHA,
+        },
+        core: { warning: assert.fail, setOutput: () => {} },
+        assetsDir: tmpDir,
+        meta: {
+          mode: "update",
+          tag: CARE_TAG,
+          commitSha: INTEGRATION_SHA,
+          requireWindows: "true",
+        },
+      }),
+      /Missing required release asset: .*x64\.exe/,
+    );
+
+    const exeName = "T3-Code-Care-0.1.17-care.1-x64.exe";
+    const exe = Buffer.from("stable-win-exe");
+    const exeHash = createHash("sha256").update(exe).digest("hex");
+    fs.writeFileSync(path.join(tmpDir, exeName), exe);
+    fs.writeFileSync(path.join(tmpDir, `${exeName}.sha256`), `${exeHash} *${exeName}\r\n`);
+
+    await publish({
+      github,
+      context: {
+        repo: { owner: "coinine", repo: "t3code-care" },
+        runId: 101,
+        sha: INTEGRATION_SHA,
+      },
+      core: { warning: assert.fail, setOutput: () => {} },
+      assetsDir: tmpDir,
+      meta: {
+        mode: "update",
+        tag: CARE_TAG,
+        commitSha: INTEGRATION_SHA,
+        promotedFrom: NIGHTLY_TAG,
+        upstreamTag: "v0.1.17",
+        upstreamSha: UPSTREAM_SHA,
+        customSha: CUSTOM_SHA,
+        requireWindows: "true",
+      },
+    });
+    assert.match(publishedRelease.body, /Windows x64 版未签名/);
+    assert.deepEqual(
+      [...assets.values()].sort(),
+      [dmgName, `${dmgName}.sha256`, exeName, `${exeName}.sha256`].sort(),
+    );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

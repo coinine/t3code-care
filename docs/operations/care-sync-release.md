@@ -50,12 +50,11 @@ When resolving future upstream release merges (`v0.1.18+`), preserve all Care fe
 - **Triggers:**
   - Hourly at minute `:17` UTC (`17 * * * *`, avoiding `:00` GitHub Actions load spikes; naturally covers 09:17 & 21:17 UTC+8).
   - Push to `custom`.
-  - Manual `workflow_dispatch` with optional `force`, `build_windows`, and `mac_runner` (default `macos-26`, required for Xcode 26 / Apple Speech SDK).
-- **Idempotent Skip:** Skips `check`, `mac`, and `publish` whenever the latest published Nightly already matches `(custom_sha, upstream_sha, integration_sha, upstream_tag)` and has complete macOS assets (`.dmg` + `.sha256`).
+  - Manual `workflow_dispatch` with optional `force`, `build_windows` (default `true`), and `mac_runner` (default `macos-26`, required for Xcode 26 / Apple Speech SDK).
+- **Idempotent Skip:** Skips `check`, `mac`, `wsl`, `windows`, and `publish` whenever the latest published Nightly already matches `(custom_sha, upstream_sha, integration_sha, upstream_tag)` and has complete macOS (`.dmg` + `.sha256`) and Windows (`.exe` + `.sha256`) assets.
 - **Artifacts & Verification:**
-  - Builds real SemVer Nightly (`<upstream>-nightly.<YYYYMMDD>.<run_number>`) Apple Silicon (`arm64`) `.dmg` + `.sha256`.
-  - Runs `hdiutil verify`, `Info.plist` version verification, `lipo -archs` (`arm64`) verification, and `scripts/smoke-desktop-app.ts` launch test before publishing a GitHub Pre-release (`prerelease: true`, `make_latest: false`).
-  - Optional Windows x64 build (`build_windows: true`) is non-blocking for macOS publication.
+  - Builds real SemVer Nightly (`<upstream>-nightly.<YYYYMMDD>.<run_number>`) Apple Silicon (`arm64`) `.dmg` + `.sha256` and Windows (`x64`, bundling WSL Linux x64 runtime) `.exe` + `.sha256` on every build by default.
+  - Runs macOS `hdiutil verify`, `Info.plist` version verification, `lipo -archs` (`arm64`) verification, `scripts/smoke-desktop-app.ts` launch test, and Linux WSL CLI archive smoke test before publishing a GitHub Pre-release (`prerelease: true`, `make_latest: false`).
 - **Conflict Handling SOP:**
   - On merge conflict in `integration`, CI aborts the merge, keeps `main` mirrored and `custom` untouched, pauses Nightly publication (retaining the previous working Nightly), and creates/updates a single deduplicated `nightly-conflict` Issue.
   - Resolve conflicts manually on `integration` (or `custom` + fast-forward `integration`) **preserving two-parent merge commits — never squash** — then push to `integration`. The next run auto-closes the conflict Issue and resumes Nightly builds:
@@ -75,9 +74,9 @@ Run **Actions → Care desktop release → Run workflow**:
 - `mode`: `release` (default) promotes a verified Nightly to a Stable Release (`prerelease: false`, `make_latest: true`); use `test` for dry-run verification without publishing.
 - `nightly_tag`: leave empty to auto-select the latest published Nightly.
 - `release_tag`: leave empty to auto-increment `v<upstream>-care.<N>`.
-- `build_windows`: optional Windows x64 build (non-blocking for macOS).
+- `build_windows`: default `true` (builds Windows x64 NSIS `.exe` with embedded WSL runtime alongside macOS ARM64 `.dmg`).
 
-The workflow verifies that the Nightly's exact `integration` commit contains both `custom` and the official upstream release, runs the verification suite, compiles and smoke-tests the stable macOS ARM64 installer, creates the immutable `v<upstream>-care.<N>` tag, and publishes the GitHub Release.
+The workflow verifies that the Nightly's exact `integration` commit contains both `custom` and the official upstream release, runs the verification suite, compiles and verifies the stable macOS ARM64 and Windows x64 installers, creates the immutable `v<upstream>-care.<N>` tag, and publishes the GitHub Release.
 
 ## 6. Repository Secrets & Signing Configuration
 

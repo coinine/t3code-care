@@ -100,6 +100,18 @@ function hasRequiredMacAsset(release) {
   return hasDmg && hasSha;
 }
 
+function hasRequiredWindowsAsset(release) {
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const hasExe = assets.some((asset) => asset.name.endsWith("-x64.exe"));
+  const hasSha = assets.some((asset) => asset.name.endsWith("-x64.exe.sha256"));
+  return hasExe && hasSha;
+}
+
+function hasRequiredNightlyAssets(release, { requireWindows = true } = {}) {
+  const needWin = requireWindows !== false && requireWindows !== "false";
+  return hasRequiredMacAsset(release) && (!needWin || hasRequiredWindowsAsset(release));
+}
+
 function shouldSkipBuild({
   force,
   customSha,
@@ -151,7 +163,7 @@ async function resolveLatestUpstreamRelease({ github, core }) {
   };
 }
 
-async function getLatestPublishedNightly({ github, context }) {
+async function getLatestPublishedNightly({ github, context, requireWindows = true }) {
   const { data: releases } = await github.rest.repos.listReleases({
     ...context.repo,
     per_page: 30,
@@ -164,7 +176,7 @@ async function getLatestPublishedNightly({ github, context }) {
   return {
     release: latest,
     meta: parseNightlyMeta(latest.body),
-    assetsComplete: hasRequiredMacAsset(latest),
+    assetsComplete: hasRequiredNightlyAssets(latest, { requireWindows }),
   };
 }
 
@@ -173,6 +185,7 @@ async function checkSkip({
   context,
   core,
   force,
+  requireWindows = true,
   customSha,
   upstreamSha,
   integrationSha,
@@ -181,7 +194,7 @@ async function checkSkip({
   assertSha(customSha, "custom");
   assertSha(upstreamSha, "upstream");
   if (integrationSha) assertSha(integrationSha, "integration");
-  const previous = await getLatestPublishedNightly({ github, context });
+  const previous = await getLatestPublishedNightly({ github, context, requireWindows });
   const skip = shouldSkipBuild({
     force,
     customSha,
@@ -500,10 +513,11 @@ async function publishNightly({ github, context, core, meta, assetsDir = "assets
 
   const repo = context.repo;
   const api = github.rest.repos;
+  const requireWindows = meta.requireWindows === true || meta.requireWindows === "true";
   const files = readNightlyAssets({
     dir: assetsDir,
     nightlyVersion,
-    requireWindows: false,
+    requireWindows,
   });
 
   await ensureNightlyTag({ github, repo, tag: nightlyTag, sha: integrationSha });
@@ -581,6 +595,8 @@ module.exports = {
   formatConflictMeta,
   parseConflictMeta,
   hasRequiredMacAsset,
+  hasRequiredWindowsAsset,
+  hasRequiredNightlyAssets,
   shouldSkipBuild,
   resolveLatestUpstreamRelease,
   getLatestPublishedNightly,

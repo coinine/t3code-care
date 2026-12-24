@@ -447,7 +447,8 @@ async function publish({ github, context, core, meta = {}, assetsDir = "assets" 
 
   const api = github.rest.repos;
   const repo = context.repo;
-  const files = readAssets(tag, assetsDir, { requireMac: true, requireWindows: false });
+  const requireWindows = meta.requireWindows === true || meta.requireWindows === "true";
+  const files = readAssets(tag, assetsDir, { requireMac: true, requireWindows });
   const existing = await checkExistingRelease({ github, repo, mode, tag });
 
   if (mode === "release") {
@@ -501,7 +502,7 @@ async function publish({ github, context, core, meta = {}, assetsDir = "assets" 
     "> 本安装包基于 MIT 协议的 [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code) 源码构建，与 T3 Tools, Inc. 无关联、未经其官方背书或维护。",
     ...provenanceLines,
     hasWindows
-      ? "Mac 版使用本地签名（未经 Apple 公证）。Windows x64 版未签名。"
+      ? "Mac ARM64 版使用本地签名（未经 Apple 公证）。Windows x64 版未签名。"
       : "Mac ARM64 版使用本地签名（未经 Apple 公证）。",
     ...Array.from(files.keys())
       .filter((name) => name.endsWith(".sha256"))

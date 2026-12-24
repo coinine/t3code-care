@@ -153,9 +153,7 @@ test("skips build only when SHAs match, assets are complete, and force is false"
     false,
   );
 
-  const outputs = {};
-  const notices = [];
-  const github = {
+  const macOnlyGithub = {
     rest: {
       repos: {
         listReleases: async () => ({
@@ -175,6 +173,66 @@ test("skips build only when SHAs match, assets are complete, and force is false"
       },
     },
   };
+
+  // Default requireWindows=true must rebuild if previous Nightly lacked Windows assets.
+  const missingWinOutputs = {};
+  await checkSkip({
+    github: macOnlyGithub,
+    context: { repo: { owner: "coinine", repo: "t3code-care" } },
+    core: {
+      setOutput: (k, v) => (missingWinOutputs[k] = v),
+      notice: () => {},
+    },
+    force: "false",
+    customSha: CUSTOM_SHA,
+    upstreamSha: UPSTREAM_SHA,
+    integrationSha: INTEGRATION_SHA,
+    upstreamTag: UPSTREAM_TAG,
+  });
+  assert.equal(missingWinOutputs.skip, "false");
+
+  // Explicit requireWindows="false" allows skipping when macOS assets are complete.
+  const macOnlyOutputs = {};
+  await checkSkip({
+    github: macOnlyGithub,
+    context: { repo: { owner: "coinine", repo: "t3code-care" } },
+    core: {
+      setOutput: (k, v) => (macOnlyOutputs[k] = v),
+      notice: () => {},
+    },
+    force: "false",
+    requireWindows: "false",
+    customSha: CUSTOM_SHA,
+    upstreamSha: UPSTREAM_SHA,
+    integrationSha: INTEGRATION_SHA,
+    upstreamTag: UPSTREAM_TAG,
+  });
+  assert.equal(macOnlyOutputs.skip, "true");
+
+  const outputs = {};
+  const notices = [];
+  const github = {
+    rest: {
+      repos: {
+        listReleases: async () => ({
+          data: [
+            {
+              tag_name: NIGHTLY_TAG,
+              draft: false,
+              prerelease: true,
+              body: formatNightlyMeta(prev),
+              assets: [
+                { name: `T3-Code-Care-${NIGHTLY_VERSION}-arm64.dmg` },
+                { name: `T3-Code-Care-${NIGHTLY_VERSION}-arm64.dmg.sha256` },
+                { name: `T3-Code-Care-${NIGHTLY_VERSION}-x64.exe` },
+                { name: `T3-Code-Care-${NIGHTLY_VERSION}-x64.exe.sha256` },
+              ],
+            },
+          ],
+        }),
+      },
+    },
+  };
   await checkSkip({
     github,
     context: { repo: { owner: "coinine", repo: "t3code-care" } },
@@ -183,6 +241,7 @@ test("skips build only when SHAs match, assets are complete, and force is false"
       notice: (msg) => notices.push(msg),
     },
     force: "false",
+    requireWindows: "true",
     customSha: CUSTOM_SHA,
     upstreamSha: UPSTREAM_SHA,
     integrationSha: INTEGRATION_SHA,
@@ -405,6 +464,58 @@ test("publishNightly publishes macOS-only Nightly prerelease without requiring W
       version: NIGHTLY_VERSION,
     });
     assert.deepEqual([...assets.values()].sort(), [dmgName, `${dmgName}.sha256`]);
+
+    // When requireWindows is enabled, missing Windows installer rejects and present installer uploads.
+    await assert.rejects(
+      publishNightly({
+        github,
+        context: { repo: { owner: "coinine", repo: "t3code-care" }, runId: 13 },
+        core: { warning: assert.fail, setOutput: () => {} },
+        assetsDir: tmpDir,
+        meta: {
+          customSha: CUSTOM_SHA,
+          upstreamSha: UPSTREAM_SHA,
+          upstreamTag: UPSTREAM_TAG,
+          integrationSha: INTEGRATION_SHA,
+          baseVersion: "0.1.17",
+          nightlyVersion: NIGHTLY_VERSION,
+          nightlyTag: NIGHTLY_TAG,
+          date: "2026-12-22",
+          requireWindows: "true",
+        },
+      }),
+      /Missing required Nightly asset: .*x64\.exe/,
+    );
+
+    const exeName = `T3-Code-Care-${NIGHTLY_VERSION}-x64.exe`;
+    const exe = Buffer.from("fake-win-x64-exe");
+    const exeHash = createHash("sha256").update(exe).digest("hex");
+    fs.writeFileSync(path.join(tmpDir, exeName), exe);
+    fs.writeFileSync(path.join(tmpDir, `${exeName}.sha256`), `${exeHash} *${exeName}\r\n`);
+
+    assets.clear();
+    await publishNightly({
+      github,
+      context: { repo: { owner: "coinine", repo: "t3code-care" }, runId: 14 },
+      core: { warning: assert.fail, setOutput: () => {} },
+      assetsDir: tmpDir,
+      meta: {
+        customSha: CUSTOM_SHA,
+        upstreamSha: UPSTREAM_SHA,
+        upstreamTag: UPSTREAM_TAG,
+        integrationSha: INTEGRATION_SHA,
+        baseVersion: "0.1.17",
+        nightlyVersion: NIGHTLY_VERSION,
+        nightlyTag: NIGHTLY_TAG,
+        date: "2026-12-22",
+        requireWindows: "true",
+      },
+    });
+    assert.match(updatedRelease.body, /Windows x64 版未签名/);
+    assert.deepEqual(
+      [...assets.values()].sort(),
+      [dmgName, `${dmgName}.sha256`, exeName, `${exeName}.sha256`].sort(),
+    );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

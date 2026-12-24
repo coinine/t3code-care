@@ -8,24 +8,27 @@ import { resolveThreadRouteTarget } from "../threadRoutes";
 import { retainThreadFindForRoute } from "../components/chat/threadFindStore";
 import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+import { useSettingsPopoutActive } from "../settingsPopoutStore";
 
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
+  const settingsPopoutActive = useSettingsPopoutActive();
+  const mainModalBlocking = modalOpen && !settingsPopoutActive;
   return (
     <>
-      {shownTarget?.kind === "server" && !modalOpen ? (
+      {shownTarget?.kind === "server" && !mainModalBlocking ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}
       {shownTarget ? (
-        <ThreadRouteView target={shownTarget} background={modalOpen} />
-      ) : modalOpen ? (
+        <ThreadRouteView target={shownTarget} background={mainModalBlocking} />
+      ) : mainModalBlocking ? (
         <SidebarInset className="h-dvh" />
       ) : (
         <Outlet />
       )}
       {modalOpen ? <Outlet /> : null}
-      <GlobalVoiceInputIndicator hidden={modalOpen} />
+      <GlobalVoiceInputIndicator hidden={mainModalBlocking} />
     </>
   );
 }

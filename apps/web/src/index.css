@@ -2639,27 +2639,60 @@ code {
 }
 
 .composer-effort-fill {
-  background-color: #0087ff;
+  background-color: var(--effort-blue-fill, #0087ff);
 }
 
 .composer-effort button[aria-pressed="true"] {
-  color: #572994;
+  color: var(--effort-persistent-text-light, #572994);
 }
 
 .composer-effort {
-  color: light-dark(#0050ac, #78bdff);
+  color: light-dark(var(--effort-blue-text-light, #0050ac), var(--effort-blue-text-dark, #78bdff));
+}
+
+[data-effort-tone="blue-glow"] {
+  color: light-dark(
+    var(--effort-blue-glow-text-light, #0062cc),
+    var(--effort-blue-glow-text-dark, #60b5ff)
+  );
+  --effort-sky: var(
+    --effort-blue-glow-sky,
+    linear-gradient(110deg, #0046c7, #0b84ff 37%, #38bdf8 63%, #1d6bf3)
+  );
+}
+
+[data-effort-tone="amber"] {
+  color: light-dark(
+    var(--effort-amber-text-light, #c2540a),
+    var(--effort-amber-text-dark, #fbbf24)
+  );
+  --effort-sky: var(
+    --effort-amber-sky,
+    linear-gradient(110deg, #b45309, #ea580c 37%, #f59e0b 63%, #d97706)
+  );
 }
 
 [data-effort-tone="ultra"] {
-  color: light-dark(#8040ed, #c19aff);
-  --effort-sky: linear-gradient(110deg, #193edd, #9273ff 37%, #a55eff 63%, #6859fd);
+  color: light-dark(
+    var(--effort-ultra-text-light, #8040ed),
+    var(--effort-ultra-text-dark, #c19aff)
+  );
+  --effort-sky: var(
+    --effort-ultra-sky,
+    linear-gradient(110deg, #193edd, #9273ff 37%, #a55eff 63%, #6859fd)
+  );
 }
 
 [data-effort-tone="persistent"] {
-  color: light-dark(#572994, #d3adff);
-  --effort-sky:
+  color: light-dark(
+    var(--effort-persistent-text-light, #572994),
+    var(--effort-persistent-text-dark, #d3adff)
+  );
+  --effort-sky: var(
+    --effort-persistent-sky,
     radial-gradient(ellipse 55% 190% at 51% 0%, #7750b4, transparent),
-    linear-gradient(110deg, #321761, #654489 82%, #503678);
+    linear-gradient(110deg, #321761, #654489 82%, #503678)
+  );
 }
 
 .composer-effort-stars {
@@ -3095,4 +3128,70 @@ code {
     transform-origin: 12px 8px;
     animation: swarm-wingbeat 166ms steps(2) 8;
   }
+}
+
+/* Local custom background and DreamSkin overlay layer (independent from native theme state). */
+html[data-care-backdrop="true"] body:not([data-settings-popout="true"])::before {
+  content: "";
+  position: fixed;
+  inset: calc(var(--care-backdrop-blur, 0px) * -2);
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--care-backdrop-image);
+  background-position: var(--care-backdrop-position, 50% 50%);
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(var(--care-backdrop-blur, 0px));
+}
+
+html[data-care-backdrop="true"] #root {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-care-backdrop="true"] [data-slot="sidebar-inset"] {
+  background-color: color-mix(
+    in srgb,
+    var(--background) var(--care-backdrop-veil, 78%),
+    transparent
+  ) !important;
+  background-image: none !important;
+}
+
+html[data-care-backdrop="true"] [data-slot="sidebar-inset"] [data-chat-shell],
+html[data-care-backdrop="true"] [data-slot="sidebar-inset"] [data-chat-header],
+html[data-care-backdrop="true"] [data-slot="sidebar-inset"] [data-workspace-area="conversation"] {
+  background-color: transparent !important;
+}
+
+html[data-care-backdrop="true"] [data-slot="sidebar-inner"] {
+  background-color: color-mix(
+    in srgb,
+    var(--sidebar) var(--care-backdrop-sidebar-veil, 84%),
+    transparent
+  ) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  backdrop-filter: blur(12px) saturate(1.15);
+}
+
+/* Keep the main app crisp (no blur) behind Settings/Usage modals; fade fully on drag or peek. */
+[data-app-modal-backdrop] {
+  --glass-backdrop-filter: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: color-mix(in srgb, var(--background) 24%, transparent) !important;
+}
+
+html[data-care-backdrop-peek="true"] [data-app-modal] {
+  opacity: 0.08 !important;
+}
+
+html[data-care-backdrop-peek="true"] [data-app-modal-backdrop],
+body:has([data-app-modal-dragged="true"]) [data-app-modal-backdrop] {
+  background: transparent !important;
+}
+
+body[data-settings-popout="true"][data-popout-window-buttons] [data-settings-popout-shell] > nav {
+  padding-top: 2.25rem;
 }

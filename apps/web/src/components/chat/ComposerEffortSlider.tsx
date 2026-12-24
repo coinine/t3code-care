@@ -5,6 +5,7 @@ import { DEFAULT_VARIANT_CHOICE_ID } from "@t3tools/shared/model";
 import { InfinityIcon } from "lucide-react";
 import { useState } from "react";
 
+import { type EffortTone } from "~/appearanceEffortColors";
 import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -21,12 +22,24 @@ function effortScale(descriptor: SelectProviderOptionDescriptor) {
   return { levels, persistent, steps: persistent ? [...levels, persistent] : levels };
 }
 
-function toneForStep(provider: ProviderDriverKind, id: string, fromEnd: number) {
+const staticLowLevels = new Set(["off", "none", "minimal", "low"]);
+
+function toneForStep(
+  provider: ProviderDriverKind,
+  id: string,
+  index: number,
+  fromEnd: number,
+): EffortTone {
   if (provider === "codex") {
     if (id === "persistent" || id === "ultra") return id;
+    if (id === "xhigh" || id === "max") return "amber";
+    if (id === "medium" || id === "high") return "blue-glow";
     return "blue";
   }
-  return fromEnd === 0 ? "persistent" : fromEnd === 1 ? "ultra" : "blue";
+  if (index === 0 || staticLowLevels.has(id)) return "blue";
+  if (fromEnd === 0) return "persistent";
+  if (fromEnd === 1) return "ultra";
+  return "blue-glow";
 }
 
 export function effortAccent(
@@ -37,7 +50,7 @@ export function effortAccent(
   const { steps } = effortScale(descriptor);
   const index = steps.findIndex((step) => step.id === value);
   if (steps.length < 2 || index < 0) return undefined;
-  const tone = toneForStep(provider, steps[index]!.id, steps.length - 1 - index);
+  const tone = toneForStep(provider, steps[index]!.id, index, steps.length - 1 - index);
   return tone === "blue" ? undefined : tone;
 }
 
@@ -60,7 +73,7 @@ export function ComposerEffortSlider(props: {
   const active = steps[index];
   const shown = active ?? descriptor.options.find((option) => option.id === value);
   const label = shown?.label ?? descriptor.label;
-  const tone = active ? toneForStep(provider, active.id, last - index) : "blue";
+  const tone = active ? toneForStep(provider, active.id, index, last - index) : "blue";
   const merged = persistent && active === persistent;
 
   function pick(id: string) {
@@ -147,7 +160,9 @@ export function ComposerEffortSlider(props: {
                   !active && "opacity-0",
                 )}
               >
-                {tone !== "blue" && <span aria-hidden className="composer-effort-stars" />}
+                {tone !== "blue" && (
+                  <span aria-hidden key={tone} className="composer-effort-stars" />
+                )}
               </Slider.Indicator>
               <div
                 aria-hidden

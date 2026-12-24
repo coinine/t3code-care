@@ -9,7 +9,14 @@ import { createBrowserHistory, createHashHistory } from "@tanstack/react-router"
 import * as Schema from "effect/Schema";
 import { getMessages, msg, onLocaleChange } from "gt-react";
 
+import { startCustomBackdrop } from "./appearanceBackdrop";
 import { applyAppearanceContrast } from "./appearanceContrast";
+import {
+  applyEffortToneColors,
+  EFFORT_TONE_COLORS_STORAGE_KEY,
+  EffortToneColorsOverrideSchema,
+  EMPTY_EFFORT_TONE_COLORS_OVERRIDE,
+} from "./appearanceEffortColors";
 import { applyAppearanceFontVariables, TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
 import { startElectronBrowserHost } from "./browser/ElectronBrowserHost";
 import { startBrowserProfileReporting } from "./browser/BrowserProfileReporter";
@@ -73,6 +80,7 @@ function startClientAppearance(): void {
   const root = document.documentElement;
   let applied: ClientSettings | null = null;
   let appliedSeparateFonts: boolean | null = null;
+  let appliedEffortToneColorsJson: string | null = null;
   const apply = () => {
     const settings = getClientSettings();
     const previous = applied;
@@ -82,6 +90,16 @@ function startClientAppearance(): void {
       false,
       Schema.Boolean,
     );
+    const effortToneColors = readLocalStorageValue(
+      EFFORT_TONE_COLORS_STORAGE_KEY,
+      EMPTY_EFFORT_TONE_COLORS_OVERRIDE,
+      EffortToneColorsOverrideSchema,
+    );
+    const effortToneColorsJson = JSON.stringify(effortToneColors);
+    if (appliedEffortToneColorsJson !== effortToneColorsJson) {
+      appliedEffortToneColorsJson = effortToneColorsJson;
+      applyEffortToneColors(root, effortToneColors);
+    }
     const previousSeparateFonts = appliedSeparateFonts;
     appliedSeparateFonts = separateFonts;
     if (previous?.diffColorScheme !== settings.diffColorScheme) {
@@ -130,6 +148,7 @@ function startClientAppearance(): void {
   };
   subscribeClientSettings(apply);
   subscribeLocalStorageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY, apply);
+  subscribeLocalStorageKey(EFFORT_TONE_COLORS_STORAGE_KEY, apply);
   apply();
 }
 
@@ -298,6 +317,7 @@ export function startAppServices(): AppRouter {
   });
   startEnvironmentThemeRepaint();
   startThemeBackground();
+  startCustomBackdrop();
   startBrowserChromeThemeSync(router);
   startDefaultThemeAdoption();
   startModelPreferencesMigration();

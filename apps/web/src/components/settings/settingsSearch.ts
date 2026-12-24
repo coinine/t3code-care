@@ -500,6 +500,12 @@ const SETTINGS_SEARCH_ITEMS = [
     macOnly: true,
   },
   {
+    id: "effort-tone-colors",
+    title: msg("Effort slider colors"),
+    to: "/settings/appearance",
+    searchTerms: [msg("effort reasoning slider tone gradient colors json theme")],
+  },
+  {
     id: "word-wrap",
     title: msg("Word wrap"),
     to: "/settings/appearance",
@@ -509,6 +515,18 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "composer-context",
     title: msg("Composer context"),
     to: "/settings/appearance",
+  },
+  {
+    id: "custom-background",
+    title: msg("Custom background"),
+    to: "/settings/appearance",
+    searchTerms: [msg("wallpaper background image photo local backdrop blur opacity")],
+  },
+  {
+    id: "dreamskin-packages",
+    title: msg("DreamSkin packages"),
+    to: "/settings/appearance",
+    searchTerms: [msg("dreamskin skin zip theme pack wallpaper local import")],
   },
   {
     id: "shared-panel-width",

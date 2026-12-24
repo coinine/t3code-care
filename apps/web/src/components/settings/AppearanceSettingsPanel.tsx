@@ -35,6 +35,7 @@ import {
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { AdvancedSettings } from "./AdvancedSettings";
+import { CustomBackgroundRow, DreamSkinPackagesRow } from "./AppearanceBackdropSettings";
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
@@ -429,6 +430,8 @@ export function AppearanceSettingsPanel() {
             searchableSetting("panel-animations").id,
             searchableSetting("environment-identification").id,
             searchableSetting("composer-context").id,
+            searchableSetting("custom-background").id,
+            searchableSetting("dreamskin-packages").id,
           ]}
         >
           <SettingsRow
@@ -551,6 +554,8 @@ export function AppearanceSettingsPanel() {
               />
             }
           />
+          <CustomBackgroundRow />
+          <DreamSkinPackagesRow />
         </AdvancedSettings>
       </SettingsSection>
 

@@ -16,7 +16,19 @@ import { useGT } from "gt-react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { isMacPlatform } from "../../lib/utils";
+import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
+import {
+  EFFORT_TONE_COLORS_STORAGE_KEY,
+  EFFORT_TONES,
+  EffortToneColorsOverrideSchema,
+  type EffortToneColorsValidationError,
+  EMPTY_EFFORT_TONE_COLORS_OVERRIDE,
+  formatEffortToneColorsJson,
+  isDefaultEffortToneColors,
+  parseEffortToneColorsJson,
+} from "../../appearanceEffortColors";
 import {
   DEFAULT_CODE_FONT_STACK,
   DEFAULT_SANS_FONT_STACK,
@@ -257,6 +269,106 @@ function FontSmoothingRow() {
   );
 }
 
+function formatEffortToneColorsError(
+  gt: ReturnType<typeof useGT>,
+  error: EffortToneColorsValidationError,
+): string {
+  switch (error.kind) {
+    case "invalid-json":
+      return gt`Invalid JSON syntax.`;
+    case "not-object":
+      return gt`Root value must be a JSON object.`;
+    case "unknown-tone":
+      return gt`Unknown tone "${{ tone: error.tone }}". Allowed: ${{ tones: EFFORT_TONES.join(", ") }}.`;
+    case "tone-not-object":
+      return gt`Tone "${{ tone: error.tone }}" must be a JSON object.`;
+    case "unknown-field":
+      return gt`Unknown field "${{ path: `${error.tone}.${error.field}` }}". Allowed: ${{ fields: error.allowed.join(", ") }}.`;
+    case "invalid-color":
+      return gt`Invalid color or gradient array. Use 2–4 colors per gradient in hex (#rrggbb), rgb(), hsl(), or oklch() format.`;
+  }
+}
+
+function EffortToneColorsRow() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const [storedOverride, setStoredOverride] = useLocalStorage(
+    EFFORT_TONE_COLORS_STORAGE_KEY,
+    EMPTY_EFFORT_TONE_COLORS_OVERRIDE,
+    EffortToneColorsOverrideSchema,
+  );
+  const [draft, setDraft] = useState<string | null>(null);
+  const displayedJson = draft ?? formatEffortToneColorsJson(storedOverride);
+  const validation = draft === null ? { ok: true as const } : parseEffortToneColorsJson(draft);
+  const customized = !isDefaultEffortToneColors(storedOverride);
+
+  return (
+    <SettingsRow
+      {...searchableSetting("effort-tone-colors")}
+      description={gt`Customize the 5 effort slider tones (fill, gradient, and light/dark text colors) with JSON.`}
+      control={
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={!customized && draft === null}
+          onClick={() => {
+            setStoredOverride(EMPTY_EFFORT_TONE_COLORS_OVERRIDE);
+            setDraft(null);
+          }}
+        >
+          {gt`Reset default colors`}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-2.5 pt-1">
+        <div className="grid grid-cols-5 gap-2">
+          {EFFORT_TONES.map((tone) => (
+            <div
+              key={tone}
+              className="composer-effort flex min-w-0 flex-col gap-1"
+              data-effort-tone={tone}
+            >
+              <span className="truncate font-mono text-2xs font-medium">{tone}</span>
+              <div className="relative h-3.5 w-full overflow-hidden rounded-full bg-foreground/10 ring-1 ring-foreground/5 ring-inset">
+                <div className="composer-effort-fill relative h-full w-full overflow-hidden rounded-full">
+                  {tone !== "blue" && <span aria-hidden className="composer-effort-stars" />}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <Textarea
+          aria-label={gt`Effort slider colors JSON`}
+          aria-invalid={!validation.ok || undefined}
+          size="sm"
+          rows={10}
+          spellCheck={false}
+          value={displayedJson}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setDraft(next);
+            const parsed = parseEffortToneColorsJson(next);
+            if (parsed.ok) {
+              setStoredOverride(parsed.override);
+            }
+          }}
+          onBlur={() => {
+            if (draft !== null && parseEffortToneColorsJson(draft).ok) {
+              setDraft(null);
+            }
+          }}
+        />
+        {!validation.ok ? (
+          <p role="alert" className="text-destructive text-xs">
+            {formatEffortToneColorsError(gt, validation.error)}
+          </p>
+        ) : null}
+      </div>
+    </SettingsRow>
+  );
+}
+
 function WordWrapRow() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
@@ -375,10 +487,15 @@ export function TypographySection() {
       {showAdvanced ? <FontSettingsGroup /> : <SimpleFontRows />}
       <WordWrapRow />
       <AdvancedSettings
-        targetIds={[searchableSetting("separate-fonts").id, searchableSetting("font-smoothing").id]}
+        targetIds={[
+          searchableSetting("separate-fonts").id,
+          searchableSetting("font-smoothing").id,
+          searchableSetting("effort-tone-colors").id,
+        ]}
       >
         <SeparateFontsRow checked={showAdvanced} onCheckedChange={setAdvanced} />
         <FontSmoothingRow />
+        <EffortToneColorsRow />
       </AdvancedSettings>
     </SettingsSection>
   );

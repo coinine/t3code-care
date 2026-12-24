@@ -1,10 +1,21 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { Outlet, createFileRoute, useLocation, useRouter } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { RotateCcwIcon } from "lucide-react";
+import { ExternalLinkIcon, Minimize2Icon, RotateCcwIcon, XIcon } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { PortalContainerContext } from "../components/ui/portal-container";
+import { SharedTooltipProvider, SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
+import { useCloseAppModal } from "../components/sidebar/mainAppLocation";
+import { OwnerWindowContext } from "../lib/ownerWindow";
+import {
+  closeSettingsPopout,
+  openSettingsPopout,
+  settingsPopoutSupported,
+  useSettingsPopout,
+} from "../settingsPopoutStore";
 
 import { AppRouteModal, AppRouteModalClose } from "../components/AppRouteModal";
 import { SettingsBreadcrumb } from "../components/settings/SettingsBreadcrumb";
@@ -143,6 +154,8 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
 
 function SettingsContentLayout() {
   const gt = useGT();
+  const closeAppModal = useCloseAppModal();
+  const popout = useSettingsPopout();
   const contentArea = workspaceAreaProps("settings", 1, gt`Settings content`);
   const navPathname = useLocation({ select: (location) => location.pathname });
   const pathname = useRenderedSettingsPathname();
@@ -155,31 +168,113 @@ function SettingsContentLayout() {
       : JSON.stringify(search);
   const [restoreSignal, setRestoreSignal] = useState(0);
 
-  return (
-    <AppRouteModal label={gt`Settings`}>
-      <div className="relative flex min-h-0 flex-1">
-        <SettingsSidebarNav pathname={navPathname} />
-        <div {...contentArea} className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex h-12 shrink-0 items-center gap-3 border-b ps-5 pe-2">
-            <SettingsBreadcrumb pathname={pathname} />
-            <div className="ms-auto flex shrink-0 items-center gap-1">
-              {pathname === "/settings/general" ? (
-                <RestoreDeviceDefaultsButton
-                  onRestored={() => setRestoreSignal((value) => value + 1)}
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the separate Settings window if the main router leaves /settings
+  useEffect(() => () => closeSettingsPopout(), []);
+
+  const body = (
+    <div className="relative flex min-h-0 flex-1" data-settings-popout-shell="">
+      <SettingsSidebarNav pathname={navPathname} />
+      <div {...contentArea} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header
+          data-app-modal-drag-handle={popout ? undefined : ""}
+          className={
+            popout
+              ? "drag-region flex h-12 shrink-0 items-center gap-3 border-b ps-5 pe-2 select-none"
+              : "flex h-12 shrink-0 cursor-grab items-center gap-3 border-b ps-5 pe-2 select-none active:cursor-grabbing"
+          }
+        >
+          <SettingsBreadcrumb pathname={pathname} />
+          <div className="ms-auto flex shrink-0 items-center gap-1">
+            {pathname === "/settings/general" ? (
+              <RestoreDeviceDefaultsButton
+                onRestored={() => setRestoreSignal((value) => value + 1)}
+              />
+            ) : null}
+            {settingsPopoutSupported ? (
+              popout ? (
+                <SharedTooltipTrigger
+                  render={
+                    <Button
+                      aria-label={gt`Dock to main window`}
+                      size="icon-sm"
+                      variant="ghost"
+                      onClick={() => closeSettingsPopout()}
+                    >
+                      <Minimize2Icon />
+                    </Button>
+                  }
+                  label={gt`Dock to main window`}
+                  side="bottom"
                 />
-              ) : null}
+              ) : (
+                <SharedTooltipTrigger
+                  render={
+                    <Button
+                      aria-label={gt`Open in separate window`}
+                      size="icon-sm"
+                      variant="ghost"
+                      onClick={() =>
+                        void openSettingsPopout(gt`Settings`, () => {
+                          void closeAppModal();
+                        })
+                      }
+                    >
+                      <ExternalLinkIcon />
+                    </Button>
+                  }
+                  label={gt`Open in separate window`}
+                  side="bottom"
+                />
+              )
+            ) : null}
+            {popout ? (
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    aria-label={gt`Close`}
+                    size="icon-sm"
+                    variant="ghost"
+                    onClick={() => {
+                      closeSettingsPopout();
+                      void closeAppModal();
+                    }}
+                  >
+                    <XIcon />
+                  </Button>
+                }
+                label={gt`Close`}
+                side="bottom"
+              />
+            ) : (
               <AppRouteModalClose />
-            </div>
-          </header>
-          <div key={`${contentScopeKey}:${restoreSignal}`} className="min-h-0 flex flex-1 flex-col">
-            <SettingsScopeBoundary pathname={pathname}>
-              <Outlet />
-            </SettingsScopeBoundary>
+            )}
           </div>
+        </header>
+        <div key={`${contentScopeKey}:${restoreSignal}`} className="min-h-0 flex flex-1 flex-col">
+          <SettingsScopeBoundary pathname={pathname}>
+            <Outlet />
+          </SettingsScopeBoundary>
         </div>
       </div>
-    </AppRouteModal>
+    </div>
   );
+
+  if (popout) {
+    return createPortal(
+      <OwnerWindowContext value={popout.window}>
+        <PortalContainerContext value={popout.popups}>
+          <SharedTooltipProvider>
+            <div className="flex h-dvh w-full min-h-0 min-w-0 flex-col overflow-hidden bg-background text-foreground">
+              {body}
+            </div>
+          </SharedTooltipProvider>
+        </PortalContainerContext>
+      </OwnerWindowContext>,
+      popout.content,
+    );
+  }
+
+  return <AppRouteModal label={gt`Settings`}>{body}</AppRouteModal>;
 }
 
 function SettingsRouteLayout() {

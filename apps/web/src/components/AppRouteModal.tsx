@@ -7,6 +7,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -37,6 +39,8 @@ export function AppRouteModal({
 }) {
   const closeAppModal = useCloseAppModal();
   const [open, setOpen] = useState(true);
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const isModalDragged = dragOffset.x !== 0 || dragOffset.y !== 0;
   // Text selection that ends on the backdrop is not a dismissal.
   const backdropPressRef = useRef(false);
   const closeReasonRef = useRef<DialogPrimitive.Root.ChangeEventReason | null>(null);
@@ -71,6 +75,54 @@ export function AppRouteModal({
       }),
     [router],
   );
+
+  const handleModalPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if (window.innerWidth < 640) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const handle = target.closest<HTMLElement>("[data-app-modal-drag-handle]");
+    if (!handle) return;
+    if (target.closest("button, a, input, select, textarea, [role='button']")) return;
+
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const originX = dragOffset.x;
+    const originY = dragOffset.y;
+    const popupRect = popupRef.current?.getBoundingClientRect();
+    const maxOffsetX = Math.max(240, window.innerWidth - 160);
+    const maxOffsetY = Math.max(160, window.innerHeight - 120);
+    const minOffsetY = popupRect ? -(popupRect.top - originY) + 12 : -maxOffsetY;
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const nextX = Math.max(
+        -maxOffsetX,
+        Math.min(maxOffsetX, originX + moveEvent.clientX - startX),
+      );
+      const nextY = Math.max(
+        minOffsetY,
+        Math.min(maxOffsetY, originY + moveEvent.clientY - startY),
+      );
+      setDragOffset({ x: Math.round(nextX), y: Math.round(nextY) });
+    };
+    const stopDragging = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", stopDragging);
+      window.removeEventListener("pointercancel", stopDragging);
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", stopDragging);
+    window.addEventListener("pointercancel", stopDragging);
+  };
+
+  const handleModalDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (!target.closest("[data-app-modal-drag-handle]")) return;
+    if (target.closest("button, a, input, select, textarea, [role='button']")) return;
+    setDragOffset({ x: 0, y: 0 });
+  };
 
   return (
     <DialogPrimitive.Root
@@ -112,7 +164,7 @@ export function AppRouteModal({
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogBackdrop />
+        <DialogBackdrop data-app-modal-backdrop="" />
         <DialogPrimitive.Viewport
           style={
             {
@@ -159,6 +211,14 @@ export function AppRouteModal({
             aria-label={label}
             data-slot="dialog-popup"
             data-app-modal=""
+            data-app-modal-dragged={isModalDragged ? "true" : undefined}
+            onPointerDown={handleModalPointerDown}
+            onDoubleClick={handleModalDoubleClick}
+            style={
+              isModalDragged
+                ? { transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` }
+                : undefined
+            }
             className="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe text-foreground outline-none transition-[opacity,scale] duration-150 ease-out [-webkit-app-region:no-drag] data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:max-h-[60rem] sm:max-w-[80rem] sm:rounded-2xl sm:border sm:shadow-2xl/40"
           >
             {/* The emptied strip still moves the window, as the titlebar it replaces does. */}

@@ -43,6 +43,7 @@ jobs:
       issues: write
     outputs:
       should_build: ${{ steps.plan_build.outputs.should_build }}
+      build_windows: ${{ steps.skip_check.outputs.build_windows || 'false' }}
       integration_sha: ${{ steps.integrate.outputs.integration_sha }}
       custom_sha: ${{ steps.fetch.outputs.custom_sha }}
       upstream_sha: ${{ steps.fetch.outputs.upstream_sha }}
@@ -207,8 +208,9 @@ jobs:
         if: steps.integrate.outputs.conflict == 'false'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
+          EVENT_NAME: ${{ github.event_name }}
           FORCE_BUILD: ${{ inputs.force || 'false' }}
-          REQUIRE_WINDOWS: ${{ inputs.build_windows != false && inputs.build_windows != 'false' }}
+          BUILD_WINDOWS_INPUT: ${{ github.event.inputs.build_windows }}
           CUSTOM_SHA: ${{ steps.fetch.outputs.custom_sha }}
           UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
           INTEGRATION_SHA: ${{ steps.integrate.outputs.integration_sha }}
@@ -220,8 +222,9 @@ jobs:
               github,
               context,
               core,
+              eventName: process.env.EVENT_NAME,
               force: process.env.FORCE_BUILD,
-              requireWindows: process.env.REQUIRE_WINDOWS,
+              requireWindows: process.env.BUILD_WINDOWS_INPUT,
               customSha: process.env.CUSTOM_SHA,
               upstreamSha: process.env.UPSTREAM_SHA,
               integrationSha: process.env.INTEGRATION_SHA,
@@ -432,7 +435,7 @@ jobs:
 
   wsl:
     needs: [sync, check]
-    if: needs.sync.outputs.should_build == 'true' && inputs.build_windows != false && inputs.build_windows != 'false'
+    if: needs.sync.outputs.should_build == 'true' && needs.sync.outputs.build_windows == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -464,7 +467,7 @@ jobs:
 
   windows:
     needs: [sync, check, wsl]
-    if: needs.sync.outputs.should_build == 'true' && inputs.build_windows != false && inputs.build_windows != 'false' && needs.wsl.result == 'success'
+    if: needs.sync.outputs.should_build == 'true' && needs.sync.outputs.build_windows == 'true' && needs.wsl.result == 'success'
     runs-on: windows-2025
     timeout-minutes: 50
     env:
@@ -517,8 +520,7 @@ jobs:
       needs.check.result == 'success' &&
       needs.mac.result == 'success' &&
       (
-        inputs.build_windows == false ||
-        inputs.build_windows == 'false' ||
+        needs.sync.outputs.build_windows != 'true' ||
         (needs.wsl.result == 'success' && needs.windows.result == 'success')
       )
     runs-on: ubuntu-24.04
@@ -536,7 +538,7 @@ jobs:
       NIGHTLY_VERSION: ${{ needs.sync.outputs.nightly_version }}
       NIGHTLY_TAG: ${{ needs.sync.outputs.nightly_tag }}
       BUILD_DATE: ${{ needs.sync.outputs.date }}
-      REQUIRE_WINDOWS: ${{ inputs.build_windows != false && inputs.build_windows != 'false' }}
+      REQUIRE_WINDOWS: ${{ needs.sync.outputs.build_windows }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Read only trusted publisher scripts from workflow commit

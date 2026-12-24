@@ -191,7 +191,27 @@ test("skips build only when SHAs match, assets are complete, and force is false"
   });
   assert.equal(missingWinOutputs.skip, "false");
 
-  // Explicit requireWindows="false" allows skipping when macOS assets are complete.
+  // Push / schedule events have empty BUILD_WINDOWS_INPUT ("") and must still enable build_windows="true".
+  const pushOutputs = {};
+  await checkSkip({
+    github: macOnlyGithub,
+    context: { repo: { owner: "coinine", repo: "t3code-care" } },
+    core: {
+      setOutput: (k, v) => (pushOutputs[k] = v),
+      notice: () => {},
+    },
+    eventName: "push",
+    force: "false",
+    requireWindows: "",
+    customSha: CUSTOM_SHA,
+    upstreamSha: UPSTREAM_SHA,
+    integrationSha: INTEGRATION_SHA,
+    upstreamTag: UPSTREAM_TAG,
+  });
+  assert.equal(pushOutputs.build_windows, "true");
+  assert.equal(pushOutputs.skip, "false");
+
+  // Explicit workflow_dispatch with requireWindows="false" allows skipping when macOS assets are complete.
   const macOnlyOutputs = {};
   await checkSkip({
     github: macOnlyGithub,
@@ -200,6 +220,7 @@ test("skips build only when SHAs match, assets are complete, and force is false"
       setOutput: (k, v) => (macOnlyOutputs[k] = v),
       notice: () => {},
     },
+    eventName: "workflow_dispatch",
     force: "false",
     requireWindows: "false",
     customSha: CUSTOM_SHA,
@@ -207,6 +228,7 @@ test("skips build only when SHAs match, assets are complete, and force is false"
     integrationSha: INTEGRATION_SHA,
     upstreamTag: UPSTREAM_TAG,
   });
+  assert.equal(macOnlyOutputs.build_windows, "false");
   assert.equal(macOnlyOutputs.skip, "true");
 
   const outputs = {};

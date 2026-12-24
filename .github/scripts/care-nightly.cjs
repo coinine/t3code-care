@@ -112,6 +112,12 @@ function hasRequiredNightlyAssets(release, { requireWindows = true } = {}) {
   return hasRequiredMacAsset(release) && (!needWin || hasRequiredWindowsAsset(release));
 }
 
+function resolveBuildWindows({ eventName, rawInput } = {}) {
+  if (eventName && eventName !== "workflow_dispatch") return true;
+  if (rawInput === false || rawInput === "false") return false;
+  return true;
+}
+
 function shouldSkipBuild({
   force,
   customSha,
@@ -184,6 +190,7 @@ async function checkSkip({
   github,
   context,
   core,
+  eventName,
   force,
   requireWindows = true,
   customSha,
@@ -194,7 +201,16 @@ async function checkSkip({
   assertSha(customSha, "custom");
   assertSha(upstreamSha, "upstream");
   if (integrationSha) assertSha(integrationSha, "integration");
-  const previous = await getLatestPublishedNightly({ github, context, requireWindows });
+  const buildWindows = resolveBuildWindows({
+    eventName: eventName || context?.eventName,
+    rawInput: requireWindows,
+  });
+  core.setOutput("build_windows", buildWindows ? "true" : "false");
+  const previous = await getLatestPublishedNightly({
+    github,
+    context,
+    requireWindows: buildWindows,
+  });
   const skip = shouldSkipBuild({
     force,
     customSha,
@@ -597,6 +613,7 @@ module.exports = {
   hasRequiredMacAsset,
   hasRequiredWindowsAsset,
   hasRequiredNightlyAssets,
+  resolveBuildWindows,
   shouldSkipBuild,
   resolveLatestUpstreamRelease,
   getLatestPublishedNightly,

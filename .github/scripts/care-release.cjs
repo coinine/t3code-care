@@ -89,7 +89,13 @@ function releasePlan({ eventName, ref, payload }) {
     const tag = ref.slice("refs/tags/".length);
     const parsed = parseCareTag(tag);
     if (!parsed) throw new Error("Expected a tag like v0.1.17-care.1");
-    return { mode: "release", tag: parsed.tag, version: parsed.version, source: "tag" };
+    return {
+      mode: "release",
+      tag: parsed.tag,
+      version: parsed.version,
+      source: "tag",
+      buildWindows: true,
+    };
   }
   if (eventName === "workflow_dispatch") {
     const inputs = payload?.inputs ?? {};
@@ -97,6 +103,7 @@ function releasePlan({ eventName, ref, payload }) {
     if (!["release", "test", "update"].includes(mode)) {
       throw new Error(`Unsupported release mode: ${String(mode)}`);
     }
+    const buildWindows = inputs.build_windows !== false && inputs.build_windows !== "false";
     const nightlyTag = typeof inputs.nightly_tag === "string" ? inputs.nightly_tag.trim() : "";
     const releaseTag = typeof inputs.release_tag === "string" ? inputs.release_tag.trim() : "";
     if (nightlyTag && !parseNightlyTag(nightlyTag)) {
@@ -111,6 +118,7 @@ function releasePlan({ eventName, ref, payload }) {
     return {
       mode,
       source: "nightly",
+      buildWindows,
       nightlyTag: nightlyTag || undefined,
       tag: releaseTag || undefined,
       version: releaseTag ? parseCareTag(releaseTag).version : undefined,
@@ -310,6 +318,7 @@ async function plan({ github, context, core }) {
 
   const resolved = {
     mode: base.mode,
+    build_windows: base.buildWindows !== false ? "true" : "false",
     tag,
     version,
     commit_sha: commitSha,

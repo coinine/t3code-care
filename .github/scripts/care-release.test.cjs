@@ -49,7 +49,7 @@ test("plans tag pushes and Nightly-to-Release manual promotions", () => {
       ref: `refs/tags/${CARE_TAG}`,
       payload: { created: true },
     }),
-    { mode: "release", tag: CARE_TAG, version: "0.1.17", source: "tag" },
+    { mode: "release", tag: CARE_TAG, version: "0.1.17", source: "tag", buildWindows: true },
   );
   assert.deepEqual(
     releasePlan({
@@ -60,10 +60,19 @@ test("plans tag pushes and Nightly-to-Release manual promotions", () => {
     {
       mode: "release",
       source: "nightly",
+      buildWindows: true,
       nightlyTag: undefined,
       tag: undefined,
       version: undefined,
     },
+  );
+  assert.equal(
+    releasePlan({
+      eventName: "workflow_dispatch",
+      ref: "refs/heads/custom",
+      payload: { inputs: { mode: "release", build_windows: "false" } },
+    }).buildWindows,
+    false,
   );
   assert.throws(() =>
     releasePlan({

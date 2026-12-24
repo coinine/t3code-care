@@ -46,6 +46,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
+      build_windows: ${{ steps.plan.outputs.build_windows }}
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
       commit_sha: ${{ steps.plan.outputs.commit_sha }}
@@ -243,7 +244,7 @@ jobs:
 
   wsl:
     needs: [plan, check]
-    if: needs.plan.outputs.mode != 'check' && inputs.build_windows != false && inputs.build_windows != 'false'
+    if: needs.plan.outputs.mode != 'check' && needs.plan.outputs.build_windows == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -275,7 +276,7 @@ jobs:
 
   windows:
     needs: [plan, check, wsl]
-    if: needs.plan.outputs.mode != 'check' && inputs.build_windows != false && inputs.build_windows != 'false' && needs.wsl.result == 'success'
+    if: needs.plan.outputs.mode != 'check' && needs.plan.outputs.build_windows == 'true' && needs.wsl.result == 'success'
     runs-on: windows-2025
     timeout-minutes: 50
     env:
@@ -329,8 +330,7 @@ jobs:
       needs.check.result == 'success' &&
       needs.mac.result == 'success' &&
       (
-        inputs.build_windows == false ||
-        inputs.build_windows == 'false' ||
+        needs.plan.outputs.build_windows != 'true' ||
         (needs.wsl.result == 'success' && needs.windows.result == 'success')
       )
     runs-on: ubuntu-24.04
@@ -347,7 +347,7 @@ jobs:
       UPSTREAM_TAG: ${{ needs.plan.outputs.upstream_tag }}
       UPSTREAM_SHA: ${{ needs.plan.outputs.upstream_sha }}
       CUSTOM_SHA: ${{ needs.plan.outputs.custom_sha }}
-      REQUIRE_WINDOWS: ${{ inputs.build_windows != false && inputs.build_windows != 'false' }}
+      REQUIRE_WINDOWS: ${{ needs.plan.outputs.build_windows }}
     steps:
       - name: Read only trusted publisher scripts and release notes
         run: |

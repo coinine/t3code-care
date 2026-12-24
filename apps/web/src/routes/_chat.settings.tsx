@@ -176,6 +176,14 @@ function SettingsContentLayout() {
       void closeAppModal();
     }),
   );
+  const closePopoutFromKeyboard = useEffectEvent(() => {
+    const focused = popout?.window.document.activeElement;
+    if (focused instanceof HTMLElement && focused.matches("input, textarea, [contenteditable]")) {
+      focused.blur();
+    }
+    closeSettingsPopout();
+    void closeAppModal();
+  });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens Settings directly in a separate native desktop window by default and closes it on unmount
   useEffect(() => {
@@ -189,6 +197,39 @@ function SettingsContentLayout() {
       closeSettingsPopout();
     };
   }, []);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the separate Settings window on Escape when no nested popup or capture field owns the key
+  useEffect(() => {
+    if (!popout) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.key !== "Escape"
+      ) {
+        return;
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest("[data-keybinding-capture]")
+      ) {
+        return;
+      }
+      if (
+        popout.popups.querySelector(
+          '[data-slot="dialog-popup"], [data-slot="alert-dialog-popup"], [data-slot="select-popup"], [data-slot="menu-popup"], [data-slot="popover-popup"]',
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      closePopoutFromKeyboard();
+    };
+    popout.window.addEventListener("keydown", onKeyDown);
+    return () => popout.window.removeEventListener("keydown", onKeyDown);
+  }, [popout]);
 
   const body = (
     <div className="relative flex min-h-0 flex-1" data-settings-popout-shell="">
@@ -267,7 +308,11 @@ function SettingsContentLayout() {
                     <XIcon />
                   </Button>
                 }
-                label={gt`Close`}
+                label={
+                  <>
+                    <T>Close (Esc)</T>
+                  </>
+                }
                 side="bottom"
               />
             ) : (

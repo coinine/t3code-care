@@ -22,18 +22,29 @@ export const settingsPopoutSupported = isElectron;
 
 export const useSettingsPopoutStore = create<{
   readonly popout: SettingsPopout | null;
-}>(() => ({ popout: null }));
+  readonly opening: boolean;
+}>(() => ({ popout: null, opening: false }));
 
 export function useSettingsPopout(): SettingsPopout | null {
   return useSettingsPopoutStore((state) => state.popout);
 }
 
+export function useSettingsPopoutOpening(): boolean {
+  return useSettingsPopoutStore((state) => state.opening);
+}
+
 export function useSettingsPopoutActive(): boolean {
-  return useSettingsPopoutStore((state) => state.popout !== null);
+  return useSettingsPopoutStore((state) => state.popout !== null || state.opening);
+}
+
+export function revealSettingsPopout(): boolean {
+  const existing = useSettingsPopoutStore.getState().popout;
+  if (!existing) return false;
+  void window.desktopBridge?.revealThreadPopout(existing.name);
+  return true;
 }
 
 let openedSettingsPopouts = 0;
-let isOpening = false;
 let closingInternally = false;
 let pendingCancel: (() => void) | null = null;
 
@@ -42,13 +53,9 @@ export async function openSettingsPopout(
   onExternalClose: () => void,
 ): Promise<boolean> {
   if (!settingsPopoutSupported) return false;
-  const existing = useSettingsPopoutStore.getState().popout;
-  if (existing) {
-    void window.desktopBridge?.revealThreadPopout(existing.name);
-    return true;
-  }
-  if (isOpening) return true;
-  isOpening = true;
+  if (revealSettingsPopout()) return true;
+  if (useSettingsPopoutStore.getState().opening) return true;
+  useSettingsPopoutStore.setState({ opening: true });
 
   let cancelled = false;
   let pending: { readonly window: Window; readonly stopMirroringStyles: () => void } | null = null;
@@ -102,24 +109,31 @@ export async function openSettingsPopout(
       }
     });
 
-    useSettingsPopoutStore.setState({ popout });
+    useSettingsPopoutStore.setState({ popout, opening: false });
     pending = null;
     return true;
   } finally {
     pending?.stopMirroringStyles();
     pending?.window.close();
     pendingCancel = null;
-    isOpening = false;
+    if (useSettingsPopoutStore.getState().opening) {
+      useSettingsPopoutStore.setState({ opening: false });
+    }
   }
 }
 
 export function closeSettingsPopout(): void {
   pendingCancel?.();
   const current = useSettingsPopoutStore.getState().popout;
-  if (!current) return;
+  if (!current) {
+    if (useSettingsPopoutStore.getState().opening) {
+      useSettingsPopoutStore.setState({ opening: false });
+    }
+    return;
+  }
   closingInternally = true;
   try {
-    useSettingsPopoutStore.setState({ popout: null });
+    useSettingsPopoutStore.setState({ popout: null, opening: false });
     current.stopMirroringStyles();
     current.window.close();
   } finally {

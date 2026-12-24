@@ -1,6 +1,6 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { Outlet, createFileRoute, useLocation, useRouter } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ExternalLinkIcon, Minimize2Icon, RotateCcwIcon, XIcon } from "lucide-react";
@@ -15,6 +15,7 @@ import {
   openSettingsPopout,
   settingsPopoutSupported,
   useSettingsPopout,
+  useSettingsPopoutOpening,
 } from "../settingsPopoutStore";
 
 import { AppRouteModal, AppRouteModalClose } from "../components/AppRouteModal";
@@ -156,6 +157,8 @@ function SettingsContentLayout() {
   const gt = useGT();
   const closeAppModal = useCloseAppModal();
   const popout = useSettingsPopout();
+  const popoutOpening = useSettingsPopoutOpening();
+  const [docked, setDocked] = useState(!settingsPopoutSupported);
   const contentArea = workspaceAreaProps("settings", 1, gt`Settings content`);
   const navPathname = useLocation({ select: (location) => location.pathname });
   const pathname = useRenderedSettingsPathname();
@@ -168,8 +171,24 @@ function SettingsContentLayout() {
       : JSON.stringify(search);
   const [restoreSignal, setRestoreSignal] = useState(0);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the separate Settings window if the main router leaves /settings
-  useEffect(() => () => closeSettingsPopout(), []);
+  const openInitialPopout = useEffectEvent(() =>
+    openSettingsPopout(gt`Settings`, () => {
+      void closeAppModal();
+    }),
+  );
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens Settings directly in a separate native desktop window by default and closes it on unmount
+  useEffect(() => {
+    if (!settingsPopoutSupported) return;
+    let cancelled = false;
+    void openInitialPopout().then((opened) => {
+      if (!cancelled && !opened) setDocked(true);
+    });
+    return () => {
+      cancelled = true;
+      closeSettingsPopout();
+    };
+  }, []);
 
   const body = (
     <div className="relative flex min-h-0 flex-1" data-settings-popout-shell="">
@@ -198,7 +217,10 @@ function SettingsContentLayout() {
                       aria-label={gt`Dock to main window`}
                       size="icon-sm"
                       variant="ghost"
-                      onClick={() => closeSettingsPopout()}
+                      onClick={() => {
+                        setDocked(true);
+                        closeSettingsPopout();
+                      }}
                     >
                       <Minimize2Icon />
                     </Button>
@@ -213,11 +235,14 @@ function SettingsContentLayout() {
                       aria-label={gt`Open in separate window`}
                       size="icon-sm"
                       variant="ghost"
-                      onClick={() =>
+                      onClick={() => {
+                        setDocked(false);
                         void openSettingsPopout(gt`Settings`, () => {
                           void closeAppModal();
-                        })
-                      }
+                        }).then((opened) => {
+                          if (!opened) setDocked(true);
+                        });
+                      }}
                     >
                       <ExternalLinkIcon />
                     </Button>
@@ -272,6 +297,10 @@ function SettingsContentLayout() {
       </OwnerWindowContext>,
       popout.content,
     );
+  }
+
+  if (settingsPopoutSupported && (!docked || popoutOpening)) {
+    return null;
   }
 
   return <AppRouteModal label={gt`Settings`}>{body}</AppRouteModal>;

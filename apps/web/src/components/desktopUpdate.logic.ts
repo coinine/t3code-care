@@ -234,7 +234,13 @@ export function getDesktopUpdateButtonTooltip(
   }
   // Automatic installs need a reviewed switch. Manual notices already follow the saved track.
   const buildChannel = desktopUpdateChannelOf(state.currentVersion);
-  if (state.enabled && state.status === "up-to-date" && buildChannel !== state.channel) {
+  if (
+    state.enabled &&
+    state.status === "up-to-date" &&
+    !isCareDesktopVersion(state.currentVersion) &&
+    !isExternalDesktopUpdate(state) &&
+    buildChannel !== state.channel
+  ) {
     return resolve(
       msg`This ${{ build: channelSwitchLabel(buildChannel, resolve) }} build ignores ${{ track: channelSwitchLabel(state.channel, resolve) }} releases. Review the update track in Settings to finish the switch.`,
     );

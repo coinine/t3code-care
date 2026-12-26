@@ -14,6 +14,7 @@ const {
   shouldSkipBuild,
   resolveLatestUpstreamRelease,
   checkSkip,
+  planNightlyBuild,
   reportConflict,
   resolveConflictIssue,
   ensureNightlyTag,
@@ -25,25 +26,65 @@ const UPSTREAM_SHA = "b".repeat(40);
 const INTEGRATION_SHA = "c".repeat(40);
 const OTHER_SHA = "d".repeat(40);
 const UPSTREAM_TAG = "v0.1.17";
-const NIGHTLY_VERSION = "0.1.17-nightly.20261222.12";
-const NIGHTLY_TAG = `v${NIGHTLY_VERSION}`;
+const CARE_VERSION = "0.1.17-care.4";
+const CARE_TAG = `v${CARE_VERSION}`;
 
-test("normalizes SemVer base versions and formats real Nightly versions", () => {
+test("normalizes SemVer base versions and allocates next vX.Y.Z-care.N pre-release version", async () => {
   assert.equal(normalizeBaseVersion("0.1.17"), "0.1.17");
-  assert.equal(normalizeBaseVersion("0.1.17-nightly.20261222.1"), "0.1.17");
+  assert.equal(normalizeBaseVersion("0.1.17-care.3"), "0.1.17");
   assert.throws(() => normalizeBaseVersion("v0.1.17"));
   assert.throws(() => normalizeBaseVersion(""));
 
   assert.equal(
     formatNightlyVersion({ baseVersion: "0.1.17", compactDate: "20261222", runNumber: 12 }),
-    NIGHTLY_VERSION,
+    "0.1.17-nightly.20261222.12",
   );
-  assert.throws(() =>
-    formatNightlyVersion({ baseVersion: "0.1.17", compactDate: "2026-12-22", runNumber: 1 }),
-  );
-  assert.throws(() =>
-    formatNightlyVersion({ baseVersion: "0.1.17", compactDate: "20261222", runNumber: 0 }),
-  );
+
+  const outputs = {};
+  const planned = await planNightlyBuild({
+    github: {
+      rest: {
+        repos: {
+          listReleases: async () => ({
+            data: [{ tag_name: "v0.1.17-care.2" }],
+          }),
+        },
+        git: {
+          listMatchingRefs: async ({ ref }) => {
+            assert.equal(ref, "tags/v0.1.17-care.");
+            return {
+              data: [{ ref: "refs/tags/v0.1.17-care.1" }, { ref: "refs/tags/v0.1.17-care.3" }],
+            };
+          },
+        },
+      },
+    },
+    context: { repo: { owner: "coinine", repo: "t3code-care" } },
+    core: { setOutput: (k, v) => (outputs[k] = v) },
+    conflict: "false",
+    skip: "false",
+    baseVersion: "0.1.17",
+    now: new Date("2026-12-26T08:00:00Z"),
+  });
+
+  assert.equal(planned.shouldBuild, true);
+  assert.equal(planned.nightlyVersion, CARE_VERSION);
+  assert.equal(planned.nightlyTag, CARE_TAG);
+  assert.equal(planned.date, "2026-12-26");
+  assert.equal(outputs.nightly_version, CARE_VERSION);
+  assert.equal(outputs.nightly_tag, CARE_TAG);
+
+  const skippedOutputs = {};
+  const skipped = await planNightlyBuild({
+    github: {},
+    context: { repo: { owner: "coinine", repo: "t3code-care" } },
+    core: { setOutput: (k, v) => (skippedOutputs[k] = v) },
+    conflict: "false",
+    skip: "true",
+    baseVersion: "0.1.17",
+  });
+  assert.equal(skipped.shouldBuild, false);
+  assert.equal(skippedOutputs.should_build, "false");
 });
 
 test("formats and parses nightly metadata markers", () => {
@@ -52,7 +93,7 @@ test("formats and parses nightly metadata markers", () => {
     upstreamSha: UPSTREAM_SHA,
     integrationSha: INTEGRATION_SHA,
     upstreamTag: UPSTREAM_TAG,
-    version: NIGHTLY_VERSION,
+    version: CARE_VERSION,
   });
   assert.deepEqual(parseNightlyMeta(`Notes\n\n${marker}\n`), {
     customSha: CUSTOM_SHA,
@@ -60,7 +101,7 @@ test("formats and parses nightly metadata markers", () => {
     integrationSha: INTEGRATION_SHA,
     mergedSha: INTEGRATION_SHA,
     upstreamTag: UPSTREAM_TAG,
-    version: NIGHTLY_VERSION,
+    version: CARE_VERSION,
   });
   assert.equal(parseNightlyMeta("no marker here"), null);
 });
@@ -111,7 +152,7 @@ test("resolves latest stable upstream release tag and rejects prereleases", asyn
   );
 });
 
-test("skips build only when SHAs match, assets are complete, and force is false", async () => {
+test("skips build idempotently both before and after in-place promotion to formal release", async () => {
   const prev = {
     customSha: CUSTOM_SHA,
     upstreamSha: UPSTREAM_SHA,
@@ -142,16 +183,6 @@ test("skips build only when SHAs match, assets are complete, and force is false"
     }),
     false,
   );
-  assert.equal(
-    shouldSkipBuild({
-      force: "true",
-      customSha: CUSTOM_SHA,
-      upstreamSha: UPSTREAM_SHA,
-      integrationSha: INTEGRATION_SHA,
-      previousMeta: prev,
-    }),
-    false,
-  );
 
   const macOnlyGithub = {
     rest: {
@@ -159,13 +190,13 @@ test("skips build only when SHAs match, assets are complete, and force is false"
         listReleases: async () => ({
           data: [
             {
-              tag_name: NIGHTLY_TAG,
+              tag_name: CARE_TAG,
               draft: false,
               prerelease: true,
               body: formatNightlyMeta(prev),
               assets: [
-                { name: `T3-Code-Care-${NIGHTLY_VERSION}-arm64.dmg` },
-                { name: `T3-Code-Care-${NIGHTLY_VERSION}-arm64.dmg.sha256` },
+                { name: `T3-Code-Care-${CARE_VERSION}-arm64.dmg` },
+                { name: `T3-Code-Care-${CARE_VERSION}-arm64.dmg.sha256` },
               ],
             },
           ],
@@ -174,7 +205,7 @@ test("skips build only when SHAs match, assets are complete, and force is false"
     },
   };
 
-  // Default requireWindows=true must rebuild if previous Nightly lacked Windows assets.
+  // Default requireWindows=true must rebuild if previous pre-release lacked Windows assets.
   const missingWinOutputs = {};
   await checkSkip({
     github: macOnlyGithub,
@@ -211,43 +242,24 @@ test("skips build only when SHAs match, assets are complete, and force is false"
   assert.equal(pushOutputs.build_windows, "true");
   assert.equal(pushOutputs.skip, "false");
 
-  // Explicit workflow_dispatch with requireWindows="false" allows skipping when macOS assets are complete.
-  const macOnlyOutputs = {};
-  await checkSkip({
-    github: macOnlyGithub,
-    context: { repo: { owner: "coinine", repo: "t3code-care" } },
-    core: {
-      setOutput: (k, v) => (macOnlyOutputs[k] = v),
-      notice: () => {},
-    },
-    eventName: "workflow_dispatch",
-    force: "false",
-    requireWindows: "false",
-    customSha: CUSTOM_SHA,
-    upstreamSha: UPSTREAM_SHA,
-    integrationSha: INTEGRATION_SHA,
-    upstreamTag: UPSTREAM_TAG,
-  });
-  assert.equal(macOnlyOutputs.build_windows, "false");
-  assert.equal(macOnlyOutputs.skip, "true");
-
-  const outputs = {};
+  // Once v0.1.17-care.4 is promoted in-place (`prerelease: false`), hourly crons must STILL skip rebuilding!
+  const promotedOutputs = {};
   const notices = [];
-  const github = {
+  const promotedGithub = {
     rest: {
       repos: {
         listReleases: async () => ({
           data: [
             {
-              tag_name: NIGHTLY_TAG,
+              tag_name: CARE_TAG,
               draft: false,
-              prerelease: true,
-              body: formatNightlyMeta(prev),
+              prerelease: false,
+              body: `Promoted release notes\n\n${formatNightlyMeta(prev)}`,
               assets: [
-                { name: `T3-Code-Care-${NIGHTLY_VERSION}-arm64.dmg` },
-                { name: `T3-Code-Care-${NIGHTLY_VERSION}-arm64.dmg.sha256` },
-                { name: `T3-Code-Care-${NIGHTLY_VERSION}-x64.exe` },
-                { name: `T3-Code-Care-${NIGHTLY_VERSION}-x64.exe.sha256` },
+                { name: `T3-Code-Care-${CARE_VERSION}-arm64.dmg` },
+                { name: `T3-Code-Care-${CARE_VERSION}-arm64.dmg.sha256` },
+                { name: `T3-Code-Care-${CARE_VERSION}-x64.exe` },
+                { name: `T3-Code-Care-${CARE_VERSION}-x64.exe.sha256` },
               ],
             },
           ],
@@ -256,10 +268,10 @@ test("skips build only when SHAs match, assets are complete, and force is false"
     },
   };
   await checkSkip({
-    github,
+    github: promotedGithub,
     context: { repo: { owner: "coinine", repo: "t3code-care" } },
     core: {
-      setOutput: (k, v) => (outputs[k] = v),
+      setOutput: (k, v) => (promotedOutputs[k] = v),
       notice: (msg) => notices.push(msg),
     },
     force: "false",
@@ -269,7 +281,7 @@ test("skips build only when SHAs match, assets are complete, and force is false"
     integrationSha: INTEGRATION_SHA,
     upstreamTag: UPSTREAM_TAG,
   });
-  assert.equal(outputs.skip, "true");
+  assert.equal(promotedOutputs.skip, "true");
   assert.equal(notices.length, 1);
 });
 
@@ -323,7 +335,6 @@ test("reportConflict deduplicates identical conflict inputs, updates on new inpu
   assert.equal(first.number, 1);
   assert.deepEqual(issues[0].labels, [CONFLICT_LABEL]);
 
-  // Same inputs should be deduplicated without spamming updates.
   const repeat = await reportConflict({
     github,
     context,
@@ -337,7 +348,6 @@ test("reportConflict deduplicates identical conflict inputs, updates on new inpu
   assert.equal(repeat.action, "unchanged");
   assert.equal(updateCalls, 0);
 
-  // New upstream SHA updates the open issue.
   const updated = await reportConflict({
     github,
     context,
@@ -365,43 +375,48 @@ test("reportConflict deduplicates identical conflict inputs, updates on new inpu
   assert.equal(comments.length, 1);
 });
 
-test("ensureNightlyTag creates immutable tag when missing", async () => {
+test("ensureNightlyTag creates immutable Care tag and refuses moving an existing Care tag to another commit", async () => {
   const calls = [];
-  const github = {
-    rest: {
-      git: {
-        getRef: async () => {
-          throw Object.assign(new Error("not found"), { status: 404 });
-        },
-        createRef: async (params) => {
-          calls.push(["createRef", params]);
+  await ensureNightlyTag({
+    github: {
+      rest: {
+        git: {
+          getRef: async () => {
+            throw Object.assign(new Error("not found"), { status: 404 });
+          },
+          createRef: async (params) => {
+            calls.push(["createRef", params]);
+          },
         },
       },
     },
-  };
-  await ensureNightlyTag({
-    github,
     repo: { owner: "coinine", repo: "t3code-care" },
-    tag: NIGHTLY_TAG,
+    tag: CARE_TAG,
     sha: INTEGRATION_SHA,
   });
-  assert.deepEqual(calls, [
-    [
-      "createRef",
-      {
-        owner: "coinine",
-        repo: "t3code-care",
-        ref: `refs/tags/${NIGHTLY_TAG}`,
-        sha: INTEGRATION_SHA,
+  assert.equal(calls.length, 1);
+
+  await assert.rejects(
+    ensureNightlyTag({
+      github: {
+        rest: {
+          git: {
+            getRef: async () => ({ data: { object: { sha: OTHER_SHA } } }),
+          },
+        },
       },
-    ],
-  ]);
+      repo: { owner: "coinine", repo: "t3code-care" },
+      tag: CARE_TAG,
+      sha: INTEGRATION_SHA,
+    }),
+    /Refusing to move immutable Care tag/,
+  );
 });
 
-test("publishNightly publishes macOS-only Nightly prerelease without requiring Windows", async () => {
+test("publishNightly publishes vX.Y.Z-care.N pre-release and refuses overwriting an already-promoted release", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "care-nightly-test-"));
   try {
-    const dmgName = `T3-Code-Care-${NIGHTLY_VERSION}-arm64.dmg`;
+    const dmgName = `T3-Code-Care-${CARE_VERSION}-arm64.dmg`;
     const dmg = Buffer.from("fake-arm64-dmg");
     const dmgHash = createHash("sha256").update(dmg).digest("hex");
     fs.writeFileSync(path.join(tmpDir, dmgName), dmg);
@@ -411,6 +426,8 @@ test("publishNightly publishes macOS-only Nightly prerelease without requiring W
     const outputs = {};
     let nextId = 10;
     let updatedRelease = null;
+    let existingRelease = null;
+
     const github = {
       rest: {
         git: {
@@ -421,7 +438,8 @@ test("publishNightly publishes macOS-only Nightly prerelease without requiring W
         },
         repos: {
           getReleaseByTag: async () => {
-            throw Object.assign(new Error("not found"), { status: 404 });
+            if (!existingRelease) throw Object.assign(new Error("not found"), { status: 404 });
+            return { data: existingRelease };
           },
           createRelease: async (params) => ({
             data: { id: 99, assets: [], ...params },
@@ -463,16 +481,16 @@ test("publishNightly publishes macOS-only Nightly prerelease without requiring W
         upstreamTag: UPSTREAM_TAG,
         integrationSha: INTEGRATION_SHA,
         baseVersion: "0.1.17",
-        nightlyVersion: NIGHTLY_VERSION,
-        nightlyTag: NIGHTLY_TAG,
-        date: "2026-12-22",
+        nightlyVersion: CARE_VERSION,
+        nightlyTag: CARE_TAG,
+        date: "2026-12-26",
       },
     });
 
-    assert.equal(result.tag, NIGHTLY_TAG);
+    assert.equal(result.tag, CARE_TAG);
     assert.equal(
       outputs.release_url,
-      `https://github.com/coinine/t3code-care/releases/tag/${NIGHTLY_TAG}`,
+      `https://github.com/coinine/t3code-care/releases/tag/${CARE_TAG}`,
     );
     assert.equal(updatedRelease.prerelease, true);
     assert.equal(updatedRelease.draft, false);
@@ -483,15 +501,16 @@ test("publishNightly publishes macOS-only Nightly prerelease without requiring W
       integrationSha: INTEGRATION_SHA,
       mergedSha: INTEGRATION_SHA,
       upstreamTag: UPSTREAM_TAG,
-      version: NIGHTLY_VERSION,
+      version: CARE_VERSION,
     });
     assert.deepEqual([...assets.values()].sort(), [dmgName, `${dmgName}.sha256`]);
 
-    // When requireWindows is enabled, missing Windows installer rejects and present installer uploads.
+    // Refuses overwriting an already-promoted release (`prerelease: false`).
+    existingRelease = { id: 99, tag_name: CARE_TAG, prerelease: false, draft: false };
     await assert.rejects(
       publishNightly({
         github,
-        context: { repo: { owner: "coinine", repo: "t3code-care" }, runId: 13 },
+        context: { repo: { owner: "coinine", repo: "t3code-care" }, runId: 15 },
         core: { warning: assert.fail, setOutput: () => {} },
         assetsDir: tmpDir,
         meta: {
@@ -500,43 +519,12 @@ test("publishNightly publishes macOS-only Nightly prerelease without requiring W
           upstreamTag: UPSTREAM_TAG,
           integrationSha: INTEGRATION_SHA,
           baseVersion: "0.1.17",
-          nightlyVersion: NIGHTLY_VERSION,
-          nightlyTag: NIGHTLY_TAG,
-          date: "2026-12-22",
-          requireWindows: "true",
+          nightlyVersion: CARE_VERSION,
+          nightlyTag: CARE_TAG,
+          date: "2026-12-26",
         },
       }),
-      /Missing required Nightly asset: .*x64\.exe/,
-    );
-
-    const exeName = `T3-Code-Care-${NIGHTLY_VERSION}-x64.exe`;
-    const exe = Buffer.from("fake-win-x64-exe");
-    const exeHash = createHash("sha256").update(exe).digest("hex");
-    fs.writeFileSync(path.join(tmpDir, exeName), exe);
-    fs.writeFileSync(path.join(tmpDir, `${exeName}.sha256`), `${exeHash} *${exeName}\r\n`);
-
-    assets.clear();
-    await publishNightly({
-      github,
-      context: { repo: { owner: "coinine", repo: "t3code-care" }, runId: 14 },
-      core: { warning: assert.fail, setOutput: () => {} },
-      assetsDir: tmpDir,
-      meta: {
-        customSha: CUSTOM_SHA,
-        upstreamSha: UPSTREAM_SHA,
-        upstreamTag: UPSTREAM_TAG,
-        integrationSha: INTEGRATION_SHA,
-        baseVersion: "0.1.17",
-        nightlyVersion: NIGHTLY_VERSION,
-        nightlyTag: NIGHTLY_TAG,
-        date: "2026-12-22",
-        requireWindows: "true",
-      },
-    });
-    assert.match(updatedRelease.body, /Windows x64 版未签名/);
-    assert.deepEqual(
-      [...assets.values()].sort(),
-      [dmgName, `${dmgName}.sha256`, exeName, `${exeName}.sha256`].sort(),
+      /Refusing to overwrite already-promoted formal release/,
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

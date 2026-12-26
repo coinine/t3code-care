@@ -232,24 +232,22 @@ jobs:
             })
 
       - id: plan_build
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           CONFLICT: ${{ steps.integrate.outputs.conflict }}
           SKIP: ${{ steps.skip_check.outputs.skip || 'true' }}
           BASE_VERSION: ${{ steps.upstream_release.outputs.upstream_version }}
-          RUN_NUMBER: ${{ github.run_number }}
-        run: |
-          set -euo pipefail
-          if [[ "$CONFLICT" != "false" || "$SKIP" == "true" ]]; then
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          build_date="$(date -u +%Y-%m-%d)"
-          compact_date="${build_date//-/}"
-          nightly_version="$(node -e "console.log(require(process.env.RUNNER_TEMP + '/care-scripts/care-nightly.cjs').formatNightlyVersion({ baseVersion: process.argv[1], compactDate: process.argv[2], runNumber: Number(process.argv[3]) }))" "$BASE_VERSION" "$compact_date" "$RUN_NUMBER")"
-          echo "should_build=true" >> "$GITHUB_OUTPUT"
-          echo "date=$build_date" >> "$GITHUB_OUTPUT"
-          echo "nightly_version=$nightly_version" >> "$GITHUB_OUTPUT"
-          echo "nightly_tag=v$nightly_version" >> "$GITHUB_OUTPUT"
+        with:
+          retries: 3
+          script: |
+            await require(`${process.env.RUNNER_TEMP}/care-scripts/care-nightly.cjs`).planNightlyBuild({
+              github,
+              context,
+              core,
+              conflict: process.env.CONFLICT,
+              skip: process.env.SKIP,
+              baseVersion: process.env.BASE_VERSION,
+            })
 
   check:
     needs: sync
@@ -378,7 +376,7 @@ jobs:
 
           security find-identity -v -p codesigning | grep -F "$identity"
           echo "T3CODE_MACOS_LOCAL_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
-      - name: Build signed macOS ARM64 Nightly DMG
+      - name: Build signed macOS ARM64 Care pre-release DMG
         run: |
           export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
           export CPLUS_INCLUDE_PATH="$SDKROOT/usr/include/c++/v1"
@@ -414,6 +412,10 @@ jobs:
           exec_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
           bundle_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
           echo "Verified app bundle: $(basename "$app") (executable=$exec_name, version=$bundle_version)"
+          if [[ "$(basename "$app")" != "T3 Code (Care).app" ]]; then
+            echo "Expected app bundle 'T3 Code (Care).app', got '$(basename "$app")'" >&2
+            exit 1
+          fi
           if [[ "$bundle_version" != "$NIGHTLY_VERSION" ]]; then
             echo "Expected CFBundleShortVersionString=$NIGHTLY_VERSION, got $bundle_version" >&2
             exit 1
@@ -450,7 +452,7 @@ jobs:
           command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
           node scripts/update-release-package-versions.ts "$VERSION"
           vp run --filter t3 build
-          node scripts/apply-web-brand-assets.ts nightly apps/server/dist/client
+          node scripts/apply-web-brand-assets.ts production apps/server/dist/client
           node apps/server/scripts/cli.ts build-exe --verbose
           cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-unknown-linux-gnu
           mkdir -p "$RUNNER_TEMP/monitor/linux-x64"

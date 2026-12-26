@@ -1,5 +1,6 @@
 import type {
   DesktopUpdateActionResult,
+  DesktopUpdateChannel,
   DesktopUpdateCheckResult,
   DesktopUpdateState,
 } from "@t3tools/contracts";
@@ -24,10 +25,12 @@ import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as IpcChannels from "../ipc/channels.ts";
+import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import {
   DEFAULT_CARE_UPDATE_REPOSITORY,
   GitHubReleasesResponseSchema,
+  isCurrentCareBuildPrerelease,
   normalizeCareVersion,
   parseCareVersion,
   selectNewerCareUpdate,
@@ -74,13 +77,15 @@ function sanitizeErrorMessage(error: unknown): string {
 export const make = Effect.gen(function* () {
   const config = yield* DesktopConfig.DesktopConfig;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
   const desktopState = yield* DesktopState.DesktopState;
   const electronShell = yield* ElectronShell.ElectronShell;
   const electronWindow = yield* ElectronWindow.ElectronWindow;
   const httpClient = yield* HttpClient.HttpClient;
 
   const currentVersion = resolveBuiltCareVersion(environment.appVersion);
-  const currentChannel = parseCareVersion(currentVersion)?.isNightly ? "nightly" : "latest";
+  const isBuiltNightly = parseCareVersion(currentVersion)?.isNightly === true;
+  const currentChannel: DesktopUpdateChannel = isBuiltNightly ? "nightly" : "latest";
   const repository = resolveCareRepository();
   const isDisabled = config.disableAutoUpdate;
   const disabledMessage = isDisabled
@@ -189,11 +194,18 @@ export const make = Effect.gen(function* () {
         return { checked: false, state: errored };
       }
 
+      const savedSettings = yield* desktopSettings.get;
+      const effectiveChannel: DesktopUpdateChannel =
+        savedSettings.updateChannel === "nightly" ||
+        isCurrentCareBuildPrerelease(result.success, currentVersion)
+          ? "nightly"
+          : "latest";
       const selected = selectNewerCareUpdate({
         releases: result.success,
         currentVersion,
         platform: environment.platform,
         arch: environment.runtimeInfo.appArch,
+        channel: savedSettings.updateChannel,
       });
 
       if (selected) {
@@ -205,6 +217,7 @@ export const make = Effect.gen(function* () {
         const nextState: DesktopUpdateState = {
           ...previousState,
           enabled: true,
+          channel: effectiveChannel,
           status: "available",
           availableVersion: selected.version,
           downloadedVersion: null,
@@ -225,6 +238,7 @@ export const make = Effect.gen(function* () {
       const upToDate: DesktopUpdateState = {
         ...previousState,
         enabled: true,
+        channel: effectiveChannel,
         status: "up-to-date",
         availableVersion: null,
         downloadedVersion: null,
@@ -256,7 +270,10 @@ export const make = Effect.gen(function* () {
     disabledReason: Effect.succeed(Option.fromNullishOr(disabledMessage)),
     configure: Effect.gen(function* () {
       yield* Ref.set(desktopState.canInstallUpdates, false);
-      yield* setState(initialState);
+      const savedSettings = yield* desktopSettings.get;
+      const configuredChannel: DesktopUpdateChannel =
+        isBuiltNightly || savedSettings.updateChannel === "nightly" ? "nightly" : "latest";
+      yield* setState({ ...initialState, channel: configuredChannel });
       if (isDisabled || !environment.isPackaged) {
         return;
       }
@@ -267,7 +284,15 @@ export const make = Effect.gen(function* () {
         Effect.forkScoped,
       );
     }).pipe(Effect.withSpan("care.updates.configure")),
-    setChannel: Effect.fn("CareDesktopUpdates.setChannel")(function* () {
+    setChannel: Effect.fn("CareDesktopUpdates.setChannel")(function* (channel) {
+      yield* desktopSettings.setUpdateChannel(channel).pipe(Effect.ignore);
+      const current = yield* Ref.get(stateRef);
+      const nextChannel: DesktopUpdateChannel =
+        isBuiltNightly || channel === "nightly" ? "nightly" : "latest";
+      yield* setState({ ...current, channel: nextChannel });
+      if (!isDisabled && environment.isPackaged) {
+        return (yield* check("channel")).state;
+      }
       return yield* Ref.get(stateRef);
     }),
     check,

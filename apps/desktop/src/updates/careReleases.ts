@@ -1,4 +1,8 @@
-import type { DesktopRuntimeArch, DesktopUpdateReleaseNote } from "@t3tools/contracts";
+import type {
+  DesktopRuntimeArch,
+  DesktopUpdateChannel,
+  DesktopUpdateReleaseNote,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
 export const DEFAULT_CARE_UPDATE_REPOSITORY = "coinine/t3code-care";
@@ -197,26 +201,48 @@ export interface SelectedCareUpdate {
   readonly omittedReleaseCount: number;
 }
 
+export function isCurrentCareBuildPrerelease(
+  releases: ReadonlyArray<GitHubRelease>,
+  currentVersion: string,
+): boolean {
+  const current = parseCareVersion(currentVersion);
+  if (!current) return false;
+  if (current.isNightly) return true;
+  const matching = releases.find(
+    (release) =>
+      release.draft !== true &&
+      parseCareVersion(release.tag_name)?.normalized === current.normalized,
+  );
+  return matching?.prerelease === true;
+}
+
 export function selectNewerCareUpdate(input: {
   readonly releases: ReadonlyArray<GitHubRelease>;
   readonly currentVersion: string;
   readonly platform: NodeJS.Platform;
   readonly arch: DesktopRuntimeArch;
+  readonly channel?: DesktopUpdateChannel | undefined;
 }): SelectedCareUpdate | null {
   const current = parseCareVersion(input.currentVersion);
   if (!current) return null;
+
+  // Nightly pre-releases use the same `vX.Y.Z-care.N` binary so promotion is a zero-rebuild
+  // metadata flip; installs still on an unpromoted pre-release continue following pre-releases.
+  const followPrereleases =
+    input.channel === "nightly" ||
+    isCurrentCareBuildPrerelease(input.releases, input.currentVersion);
 
   const candidates = input.releases
     .filter((release) => release.draft !== true && isSafeHttpsUrl(release.html_url))
     .flatMap((release) => {
       const parsed = parseCareVersion(release.tag_name);
       if (!parsed) return [];
-      if (current.isNightly) {
-        // Nightly builds follow newer Nightly prereleases and any higher-base stable Care release.
-        const isEligibleNightly = parsed.isNightly && compareCareVersions(parsed, current) > 0;
-        const isHigherBaseStable =
-          parsed.isCare && release.prerelease !== true && compareBaseSemver(parsed, current) > 0;
-        if (!isEligibleNightly && !isHigherBaseStable) return [];
+      if (followPrereleases) {
+        if (parsed.isNightly) {
+          if (!current.isNightly || compareCareVersions(parsed, current) <= 0) return [];
+          return [{ release, parsed }];
+        }
+        if (!parsed.isCare || compareCareVersions(parsed, current) <= 0) return [];
         return [{ release, parsed }];
       }
       // Stable Care builds only follow published, non-prerelease `-care.N` releases.

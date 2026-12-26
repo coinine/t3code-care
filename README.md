@@ -33,8 +33,8 @@ Care Edition tracks upstream official stable releases of [pingdotgg/t3code](http
 | `custom`      | Care custom feature development (default branch)                                 | Read-only to CI                                                            |
 | `integration` | Long-lived merge branch combining `main` + `custom`                              | Auto-merged; pauses Nightly & opens a `nightly-conflict` issue on conflict |
 
-- **Automated Nightly**: Runs hourly (`17 * * * *` UTC) to check for new upstream stable releases, skips builds automatically when nothing changed, and verifies tests plus macOS ARM64 DMG smoke launch before publishing Pre-releases.
-- **Nightly → Stable Release Promotion**: Trigger the **Care desktop release** workflow (`mode=release`) to promote any verified Nightly to a stable `v<upstream>-care.<N>` release.
+- **Automated Nightly Pre-releases**: Runs hourly (`17 * * * *` UTC) to check for new upstream stable releases, skips builds automatically when nothing changed, compiles production-branded `v<upstream>-care.<N>` macOS ARM64 & Windows x64 installers once, and publishes a GitHub Pre-release after verification and launch smoke tests.
+- **Zero-Rebuild Stable Promotion**: Trigger the **Care desktop release** workflow (`mode=release`) to verify SHA-256 digests and promote a Nightly Pre-release directly to a Stable Release in-place without recompiling.
 - Full runbook: [docs/operations/care-sync-release.md](./docs/operations/care-sync-release.md).
 
 ## Development & Documentation / 开发与文档

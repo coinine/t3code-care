@@ -141,7 +141,7 @@ describe("careReleases", () => {
     ).toBeNull();
   });
 
-  it("parses and selects newer Nightly prereleases for Nightly builds while keeping stable builds on Care releases", () => {
+  it("follows unified Care pre-releases for Nightly testers and graduates cleanly when promoted in-place", () => {
     const n1 = parseCareVersion("v0.1.17-nightly.20261222.1")!;
     const n2 = parseCareVersion("0.1.17-nightly.20261222.12")!;
     const n3 = parseCareVersion("v0.1.17-nightly.20261223.1")!;
@@ -156,54 +156,101 @@ describe("careReleases", () => {
     expect(compareCareVersions(careNext, n3)).toBeGreaterThan(0);
     expect(compareCareVersions(care1, n3)).toBeGreaterThan(0);
 
-    const releases: ReadonlyArray<GitHubRelease> = [
+    const beforePromotion: ReadonlyArray<GitHubRelease> = [
       {
-        tag_name: "v0.1.17-nightly.20261222.1",
-        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-nightly.20261222.1",
+        tag_name: "v0.1.17-care.3",
+        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-care.3",
         draft: false,
-        prerelease: true,
-        body: "- Current nightly\n<!-- care-nightly-meta custom=aaa upstream=bbb integration=ccc -->",
+        prerelease: false,
+        body: "- Current stable release",
       },
       {
-        tag_name: "v0.1.17-nightly.20261223.2",
-        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-nightly.20261223.2",
+        tag_name: "v0.1.17-care.4",
+        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-care.4",
         draft: false,
         prerelease: true,
-        published_at: "2026-12-23T01:00:00Z",
-        body: "- Newer nightly build",
+        body: "- Unpromoted Nightly candidate 4",
+      },
+      {
+        tag_name: "v0.1.17-care.5",
+        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-care.5",
+        draft: false,
+        prerelease: true,
+        published_at: "2026-12-26T01:00:00Z",
+        body: "- Newer Nightly candidate 5",
         assets: [
           {
-            name: "T3-Code-Care-0.1.17-nightly.20261223.2-arm64.dmg",
+            name: "T3-Code-Care-0.1.17-care.5-arm64.dmg",
             browser_download_url:
-              "https://github.com/coinine/t3code-care/releases/download/v0.1.17-nightly.20261223.2/T3-Code-Care-0.1.17-nightly.20261223.2-arm64.dmg",
+              "https://github.com/coinine/t3code-care/releases/download/v0.1.17-care.5/T3-Code-Care-0.1.17-care.5-arm64.dmg",
           },
         ],
       },
-      {
-        tag_name: "v0.1.17-care.1",
-        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-care.1",
-        draft: false,
-        prerelease: false,
-        body: "- Promoted stable release",
-      },
     ];
 
-    const nightlyUpdate = selectNewerCareUpdate({
-      releases,
-      currentVersion: "0.1.17-nightly.20261222.1",
-      platform: "darwin",
-      arch: "arm64",
-    });
-    expect(nightlyUpdate?.version).toBe("0.1.17-nightly.20261223.2");
-    expect(nightlyUpdate?.downloadUrl).toContain(
-      "T3-Code-Care-0.1.17-nightly.20261223.2-arm64.dmg",
-    );
-
-    // Stable Care builds ignore Nightly prereleases.
+    // Stable installs ignore unpromoted v0.1.17-care.4/5 pre-releases unless opted into nightly channel.
     expect(
       selectNewerCareUpdate({
-        releases,
-        currentVersion: "0.1.17-care.1",
+        releases: beforePromotion,
+        currentVersion: "0.1.17-care.3",
+        platform: "darwin",
+        arch: "arm64",
+      }),
+    ).toBeNull();
+    expect(
+      selectNewerCareUpdate({
+        releases: beforePromotion,
+        currentVersion: "0.1.17-care.3",
+        platform: "darwin",
+        arch: "arm64",
+        channel: "nightly",
+      })?.version,
+    ).toBe("0.1.17-care.5");
+
+    // Testers running unpromoted pre-release 0.1.17-care.4 automatically receive newer pre-release 0.1.17-care.5,
+    // and legacy 0.1.17-nightly.* installs upgrade onto the unified 0.1.17-care.N stream.
+    expect(
+      selectNewerCareUpdate({
+        releases: beforePromotion,
+        currentVersion: "0.1.17-care.4",
+        platform: "darwin",
+        arch: "arm64",
+      })?.version,
+    ).toBe("0.1.17-care.5");
+    expect(
+      selectNewerCareUpdate({
+        releases: beforePromotion,
+        currentVersion: "0.1.17-nightly.20261223.1",
+        platform: "darwin",
+        arch: "arm64",
+      })?.version,
+    ).toBe("0.1.17-care.5");
+
+    // Once v0.1.17-care.5 is promoted in-place (`prerelease: false`), stable 0.1.17-care.3 sees it,
+    // and the already-installed 0.1.17-care.5 binary graduates to Stable without update loops or forced pre-releases.
+    const afterPromotion: ReadonlyArray<GitHubRelease> = [
+      ...beforePromotion.slice(0, 2),
+      { ...beforePromotion[2]!, prerelease: false },
+      {
+        tag_name: "v0.1.17-care.6",
+        html_url: "https://github.com/coinine/t3code-care/releases/tag/v0.1.17-care.6",
+        draft: false,
+        prerelease: true,
+        body: "- Next hourly Nightly pre-release",
+      },
+    ];
+    expect(
+      selectNewerCareUpdate({
+        releases: afterPromotion,
+        currentVersion: "0.1.17-care.3",
+        platform: "darwin",
+        arch: "arm64",
+      })?.version,
+    ).toBe("0.1.17-care.5");
+    expect(
+      selectNewerCareUpdate({
+        releases: afterPromotion,
+        currentVersion: "0.1.17-care.5",
         platform: "darwin",
         arch: "arm64",
       }),

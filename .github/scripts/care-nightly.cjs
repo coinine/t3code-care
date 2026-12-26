@@ -1,9 +1,18 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {
+  assertSha,
+  assertTag,
+  parseCareTag,
   parseNightlyTag,
-  compareNightlyTags,
+  compareCareBuildTags,
+  formatNightlyMeta,
   parseNightlyMeta,
+  hasRequiredMacAsset,
+  hasRequiredWindowsAsset,
+  hasRequiredReleaseAssets,
+  listExistingCareTags,
+  nextCareReleaseTag,
   replaceAssets,
   verifyChecksum,
 } = require("./care-release.cjs");
@@ -15,27 +24,11 @@ const UPSTREAM_OWNER = "pingdotgg";
 const UPSTREAM_NAME = "t3code";
 const UPSTREAM_REPO = `${UPSTREAM_OWNER}/${UPSTREAM_NAME}`;
 
-const SHA_PATTERN = /^[a-f0-9]{40}$/u;
 const SEMVER_PATTERN = /^(\d+\.\d+\.\d+)(?:-[0-9A-Za-z.-]+)?$/u;
 const UPSTREAM_STABLE_TAG_PATTERN = /^v(\d+\.\d+\.\d+)$/u;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
-const TAG_PATTERN = /^[0-9A-Za-z._-]+$/u;
 const CONFLICT_META_PATTERN =
   /<!--\s*care-conflict-meta\s+custom=([a-f0-9]{40})\s+upstream=([a-f0-9]{40})(?:\s+release=([0-9A-Za-z._-]+))?\s*-->/u;
-
-function assertSha(value, label) {
-  if (typeof value !== "string" || !SHA_PATTERN.test(value)) {
-    throw new Error(`Invalid ${label} SHA: ${String(value)}`);
-  }
-  return value;
-}
-
-function assertTag(value, label = "release tag") {
-  if (typeof value !== "string" || !TAG_PATTERN.test(value.trim())) {
-    throw new Error(`Invalid ${label}: ${String(value)}`);
-  }
-  return value.trim();
-}
 
 function normalizeBaseVersion(raw) {
   const match = typeof raw === "string" ? SEMVER_PATTERN.exec(raw.trim()) : null;
@@ -53,24 +46,6 @@ function formatNightlyVersion({ baseVersion, compactDate, runNumber }) {
     throw new Error(`Invalid run number: ${String(runNumber)}`);
   }
   return `${base}-nightly.${compactDate}.${num}`;
-}
-
-function formatNightlyMeta({
-  customSha,
-  upstreamSha,
-  integrationSha,
-  mergedSha,
-  upstreamTag,
-  version,
-}) {
-  assertSha(customSha, "custom");
-  assertSha(upstreamSha, "upstream");
-  const targetSha = assertSha(integrationSha || mergedSha, "integration");
-  const releasePart = upstreamTag
-    ? ` release=${assertTag(upstreamTag, "upstream release tag")}`
-    : "";
-  const versionPart = version ? ` version=${assertTag(version, "nightly version")}` : "";
-  return `<!-- care-nightly-meta custom=${customSha} upstream=${upstreamSha} integration=${targetSha}${releasePart}${versionPart} -->`;
 }
 
 function formatConflictMeta({ customSha, upstreamSha, upstreamTag }) {
@@ -93,23 +68,8 @@ function parseConflictMeta(body) {
   };
 }
 
-function hasRequiredMacAsset(release) {
-  const assets = Array.isArray(release?.assets) ? release.assets : [];
-  const hasDmg = assets.some((asset) => asset.name.endsWith("-arm64.dmg"));
-  const hasSha = assets.some((asset) => asset.name.endsWith("-arm64.dmg.sha256"));
-  return hasDmg && hasSha;
-}
-
-function hasRequiredWindowsAsset(release) {
-  const assets = Array.isArray(release?.assets) ? release.assets : [];
-  const hasExe = assets.some((asset) => asset.name.endsWith("-x64.exe"));
-  const hasSha = assets.some((asset) => asset.name.endsWith("-x64.exe.sha256"));
-  return hasExe && hasSha;
-}
-
 function hasRequiredNightlyAssets(release, { requireWindows = true } = {}) {
-  const needWin = requireWindows !== false && requireWindows !== "false";
-  return hasRequiredMacAsset(release) && (!needWin || hasRequiredWindowsAsset(release));
+  return hasRequiredReleaseAssets(release, { requireWindows });
 }
 
 function resolveBuildWindows({ eventName, rawInput } = {}) {
@@ -169,14 +129,19 @@ async function resolveLatestUpstreamRelease({ github, core }) {
   };
 }
 
+// Includes both unpromoted pre-releases and in-place promoted releases so post-promotion hourly runs stay idempotent.
 async function getLatestPublishedNightly({ github, context, requireWindows = true }) {
   const { data: releases } = await github.rest.repos.listReleases({
     ...context.repo,
-    per_page: 30,
+    per_page: 40,
   });
   const matching = releases
-    .filter((release) => !release.draft && release.prerelease && parseNightlyTag(release.tag_name))
-    .sort((left, right) => compareNightlyTags(right.tag_name, left.tag_name));
+    .filter(
+      (release) =>
+        !release.draft &&
+        (parseCareTag(release.tag_name) !== null || parseNightlyTag(release.tag_name) !== null),
+    )
+    .sort((left, right) => compareCareBuildTags(right.tag_name, left.tag_name));
   const latest = matching[0];
   if (!latest) return null;
   return {
@@ -223,13 +188,49 @@ async function checkSkip({
   core.setOutput("skip", skip ? "true" : "false");
   if (skip) {
     core.notice(
-      `Nightly ${previous.release.tag_name} is already up to date (custom=${customSha.slice(0, 8)}, upstream=${upstreamTag || upstreamSha.slice(0, 8)}, integration=${(integrationSha || previous.meta.integrationSha).slice(0, 8)}). Skipping build.`,
+      `Care build ${previous.release.tag_name} is already up to date (custom=${customSha.slice(0, 8)}, upstream=${upstreamTag || upstreamSha.slice(0, 8)}, integration=${(integrationSha || previous.meta.integrationSha).slice(0, 8)}). Skipping build.`,
     );
   }
   return {
     skip,
     previousMeta: previous?.meta ?? null,
     previousTag: previous?.release.tag_name ?? null,
+  };
+}
+
+// Allocates the next monotonic `v<baseVersion>-care.<N>` tag so Nightly builds can promote in-place without recompiling.
+async function planNightlyBuild({
+  github,
+  context,
+  core,
+  conflict,
+  skip,
+  baseVersion,
+  now = new Date(),
+}) {
+  if (conflict !== "false" || skip === "true" || skip === true) {
+    core.setOutput("should_build", "false");
+    return { shouldBuild: false };
+  }
+  const normalizedBase = normalizeBaseVersion(baseVersion);
+  const existingTags = await listExistingCareTags({
+    github,
+    repo: context.repo,
+    baseVersion: normalizedBase,
+  });
+  const nightlyTag = nextCareReleaseTag(normalizedBase, existingTags);
+  const nightlyVersion = nightlyTag.slice(1);
+  const buildDate = now.toISOString().slice(0, 10);
+
+  core.setOutput("should_build", "true");
+  core.setOutput("date", buildDate);
+  core.setOutput("nightly_version", nightlyVersion);
+  core.setOutput("nightly_tag", nightlyTag);
+  return {
+    shouldBuild: true,
+    date: buildDate,
+    nightlyVersion,
+    nightlyTag,
   };
 }
 
@@ -252,7 +253,7 @@ function buildConflictIssueBody({
   const lines = [
     `自动同步任务在将 \`${repoSlug}:custom\` 与上游 [\`${UPSTREAM_REPO}\`](https://github.com/${UPSTREAM_REPO}) 最新正式版（${tagLabel}）合并到长期集成分支 \`${INTEGRATION_BRANCH}\` 时发生冲突（阶段：\`${stage || "merge"}\`）。`,
     "",
-    "**本次 Nightly 构建已自动暂停，上一个可用的 Nightly 版本保持不变。** `custom` 分支未被修改，`main` 镜像继续保持同步。",
+    "**本次 Nightly 构建已自动暂停，上一个可用的版本保持不变。** `custom` 分支未被修改，`main` 镜像继续保持同步。",
     "",
     `- **当前仓库 \`custom\`**：[\`${customSha.slice(0, 8)}\`](https://github.com/${repoSlug}/commit/${customSha})`,
     `- **上游官方 Release**：${upstreamTag ? `[\`${upstreamTag}\`](https://github.com/${UPSTREAM_REPO}/releases/tag/${upstreamTag}) · ` : ""}[\`${upstreamSha.slice(0, 8)}\`](https://github.com/${UPSTREAM_REPO}/commit/${upstreamSha})`,
@@ -444,6 +445,11 @@ async function ensureNightlyTag({ github, repo, tag, sha }) {
   try {
     const { data } = await github.rest.git.getRef({ ...repo, ref: `tags/${tag}` });
     if (data.object?.sha === sha) return;
+    if (parseCareTag(tag)) {
+      throw new Error(
+        `Care tag ${tag} already exists at ${String(data.object?.sha).slice(0, 8)} (expected ${sha.slice(0, 8)}). Refusing to move immutable Care tag.`,
+      );
+    }
     await github.rest.git.updateRef({
       ...repo,
       ref: `tags/${tag}`,
@@ -483,10 +489,11 @@ function buildNightlyReleaseBody({
   return [
     `> **非官方衍生版本（Unofficial Derivative）**：本项目基于 MIT 协议的 [\`${UPSTREAM_REPO}\`](https://github.com/${UPSTREAM_REPO}) 源码构建，与 T3 Tools, Inc. 无关联、未经其官方背书或维护。`,
     "",
-    `> **夜间构建（Nightly / Pre-release）**：自动将 \`${repoSlug}:custom\` 与上游 [\`${UPSTREAM_REPO}\`](https://github.com/${UPSTREAM_REPO}) 最新官方正式版合并至 \`${INTEGRATION_BRANCH}\` 并通过自动化测试后编译。如需晋升为正式 Release，请运行 **Care desktop release** 工作流并指定本标签或默认选择最新 Nightly。`,
+    `> **夜间预发布构建（Nightly / Pre-release）**：已按正式版规格（\`T3 Code (Care)\`）将 \`${repoSlug}:custom\` 与上游 [\`${UPSTREAM_REPO}\`](https://github.com/${UPSTREAM_REPO}) 最新官方正式版合并至 \`${INTEGRATION_BRANCH}\` 并通过自动化测试与启动冒烟校验。验证无误后，运行 **Care desktop release** 工作流即可直接原地转正为正式 Release（零重新编译，二进制 SHA-256 完全一致）。`,
     "",
+    "<!-- care-build -->",
     `- **构建日期**：${date}`,
-    `- **Nightly 版本**：\`${nightlyVersion}\`（基于上游 \`${baseVersion}\`）`,
+    `- **预发布版本**：\`${nightlyVersion}\`（基于上游 \`${baseVersion}\`）`,
     `- **集成提交（\`${INTEGRATION_BRANCH}\`）**：[\`${integrationSha.slice(0, 8)}\`](https://github.com/${repoSlug}/commit/${integrationSha})`,
     `- **Custom 基线（\`custom\`）**：[\`${customSha.slice(0, 8)}\`](https://github.com/${repoSlug}/commit/${customSha})`,
     `- **上游官方 Release（\`${UPSTREAM_REPO}\`）**：${upstreamDisplay}`,
@@ -499,6 +506,7 @@ function buildNightlyReleaseBody({
       : "Mac ARM64 版使用本地签名（未公证）。",
     "",
     ...checksumLines,
+    "<!-- /care-build -->",
     "",
     formatNightlyMeta({
       customSha,
@@ -523,8 +531,8 @@ async function publishNightly({ github, context, core, meta, assetsDir = "assets
 
   const nightlyVersion = assertTag(meta.nightlyVersion, "nightly version");
   const nightlyTag = assertTag(meta.nightlyTag || `v${nightlyVersion}`, "nightly tag");
-  if (!parseNightlyTag(nightlyTag)) {
-    throw new Error(`Invalid Nightly tag format: ${nightlyTag}`);
+  if (!parseCareTag(nightlyTag) && !parseNightlyTag(nightlyTag)) {
+    throw new Error(`Invalid Care pre-release tag format: ${nightlyTag}`);
   }
 
   const repo = context.repo;
@@ -536,14 +544,19 @@ async function publishNightly({ github, context, core, meta, assetsDir = "assets
     requireWindows,
   });
 
-  await ensureNightlyTag({ github, repo, tag: nightlyTag, sha: integrationSha });
-
   let existing;
   try {
     existing = (await api.getReleaseByTag({ ...repo, tag: nightlyTag })).data;
   } catch (error) {
     if (error.status !== 404) throw error;
   }
+  if (existing && existing.prerelease === false) {
+    throw new Error(
+      `Refusing to overwrite already-promoted formal release ${nightlyTag} from Nightly workflow.`,
+    );
+  }
+
+  await ensureNightlyTag({ github, repo, tag: nightlyTag, sha: integrationSha });
 
   const releaseName = `Care Edition (Unofficial) Nightly ${nightlyTag}`;
   const body = buildNightlyReleaseBody({
@@ -618,6 +631,7 @@ module.exports = {
   resolveLatestUpstreamRelease,
   getLatestPublishedNightly,
   checkSkip,
+  planNightlyBuild,
   buildConflictIssueBody,
   reportConflict,
   resolveConflictIssue,

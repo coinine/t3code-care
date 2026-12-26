@@ -111,5 +111,13 @@ describe("desktop update button state", () => {
     };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
     expect(getDesktopUpdateButtonTooltip(state)).toContain("Click to view release");
+    expect(
+      getDesktopUpdateButtonTooltip({
+        ...baseState,
+        status: "up-to-date",
+        channel: "nightly",
+        currentVersion: "0.1.17-care.4",
+      }),
+    ).toBe("Up to date");
   });
 });

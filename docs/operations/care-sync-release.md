@@ -42,7 +42,8 @@ When resolving future upstream release merges (`v0.1.18+`), preserve all Care fe
    - Never append Care migrations into upstream `apps/server/src/persistence/Migrations.ts` (upstream checks migration IDs & names strictly and continuously adds `165+`).
    - All Care-specific SQLite tables (`SwarmActivity`, `QuotaProtection`, and any future Care tables) must live in `apps/server/src/persistence/CareMigrations.ts` and `apps/server/src/persistence/CareMigrations/`, tracked in the independent `care_sql_migrations` ledger.
 3. **Self-Adapting Desktop Updater:**
-   - `apps/desktop/src/updates/careReleases.ts`, `apps/desktop/src/updates/CareDesktopUpdates.ts`, and `apps/desktop/vite.config.ts` support both `-nightly.YYYYMMDD.N` and `-care.N` channels and default to `coinine/t3code-care`.
+   - `apps/desktop/src/updates/careReleases.ts`, `apps/desktop/src/updates/CareDesktopUpdates.ts`, and `apps/desktop/vite.config.ts` use unified `v<upstream>-care.<N>` versions across Nightly Pre-releases and Stable Releases (while retaining upgrade compatibility for legacy `-nightly.YYYYMMDD.N` installs) and default to `coinine/t3code-care`.
+   - Stable installs ignore `prerelease: true` builds; installs currently running an unpromoted `prerelease: true` build (or explicitly configured to `updateChannel: "nightly"`) follow newer pre-releases automatically and graduate cleanly in-place once their version is promoted.
    - CI injects `T3CODE_DESKTOP_UPDATE_REPOSITORY=${{ github.repository }}` at build time so downstream forks work without source edits.
 
 ## 4. Automated Nightly Pipeline (`.github/workflows/care-nightly.yml`)
@@ -51,10 +52,10 @@ When resolving future upstream release merges (`v0.1.18+`), preserve all Care fe
   - Hourly at minute `:17` UTC (`17 * * * *`, avoiding `:00` GitHub Actions load spikes; naturally covers 09:17 & 21:17 UTC+8).
   - Push to `custom`.
   - Manual `workflow_dispatch` with optional `force`, `build_windows` (default `true`), and `mac_runner` (default `macos-26`, required for Xcode 26 / Apple Speech SDK).
-- **Idempotent Skip:** Skips `check`, `mac`, `wsl`, `windows`, and `publish` whenever the latest published Nightly already matches `(custom_sha, upstream_sha, integration_sha, upstream_tag)` and has complete macOS (`.dmg` + `.sha256`) and Windows (`.exe` + `.sha256`) assets.
-- **Artifacts & Verification:**
-  - Builds real SemVer Nightly (`<upstream>-nightly.<YYYYMMDD>.<run_number>`) Apple Silicon (`arm64`) `.dmg` + `.sha256` and Windows (`x64`, bundling WSL Linux x64 runtime) `.exe` + `.sha256` on every build by default.
-  - Runs macOS `hdiutil verify`, `Info.plist` version verification, `lipo -archs` (`arm64`) verification, `scripts/smoke-desktop-app.ts` launch test, and Linux WSL CLI archive smoke test before publishing a GitHub Pre-release (`prerelease: true`, `make_latest: false`).
+- **Idempotent Skip:** Skips `check`, `mac`, `wsl`, `windows`, and `publish` whenever the latest published Care build (whether still `prerelease: true` or already promoted to `prerelease: false`) matches `(custom_sha, upstream_sha, integration_sha, upstream_tag)` and has complete macOS (`.dmg` + `.sha256`) and Windows (`.exe` + `.sha256`) assets.
+- **Release-Ready Artifacts & Verification:**
+  - Allocates the next monotonic `v<upstream>-care.<N>` version and builds production-branded (`T3 Code (Care)`) Apple Silicon (`arm64`) `.dmg` + `.sha256` and Windows (`x64`, bundling WSL Linux x64 runtime) `.exe` + `.sha256` once.
+  - Runs macOS `hdiutil verify`, `.app` bundle name & `Info.plist` version verification, `lipo -archs` (`arm64`) verification, `scripts/smoke-desktop-app.ts` launch test, and Linux WSL CLI archive smoke test before publishing a GitHub Pre-release (`prerelease: true`, `make_latest: false`).
 - **Conflict Handling SOP:**
   - On merge conflict in `integration`, CI aborts the merge, keeps `main` mirrored and `custom` untouched, pauses Nightly publication (retaining the previous working Nightly), and creates/updates a single deduplicated `nightly-conflict` Issue.
   - Resolve conflicts manually on `integration` (or `custom` + fast-forward `integration`) **preserving two-parent merge commits — never squash** — then push to `integration`. The next run auto-closes the conflict Issue and resumes Nightly builds:
@@ -67,16 +68,15 @@ When resolving future upstream release merges (`v0.1.18+`), preserve all Care fe
     git push origin HEAD:integration
     ```
 
-## 5. Promoting a Nightly to a Stable Release (`.github/workflows/care-release.yml`)
+## 5. Promoting a Nightly Pre-release to a Stable Release (`.github/workflows/care-release.yml`)
 
-Run **Actions → Care desktop release → Run workflow**:
+Run **Actions → Care desktop release → Run workflow** (zero recompilation; completes in seconds):
 
-- `mode`: `release` (default) promotes a verified Nightly to a Stable Release (`prerelease: false`, `make_latest: true`); use `test` for dry-run verification without publishing.
-- `nightly_tag`: leave empty to auto-select the latest published Nightly.
-- `release_tag`: leave empty to auto-increment `v<upstream>-care.<N>`.
-- `build_windows`: default `true` (builds Windows x64 NSIS `.exe` with embedded WSL runtime alongside macOS ARM64 `.dmg`).
+- `mode`: `release` (default) promotes a verified `v<upstream>-care.<N>` Nightly Pre-release in-place to a Stable Release (`prerelease: false`, `make_latest: true`); `test` runs preflight verification without mutating the release; `update` refreshes release notes on an already-promoted release.
+- `tag`: leave empty to auto-select the latest unpromoted `v<upstream>-care.<N>` Pre-release, or specify an exact `v<upstream>-care.<N>` tag.
+- `require_windows`: default `true` (requires and verifies Windows x64 `.exe` + `.sha256` alongside macOS ARM64 `.dmg` + `.sha256`).
 
-The workflow verifies that the Nightly's exact `integration` commit contains both `custom` and the official upstream release, runs the verification suite, compiles and verifies the stable macOS ARM64 and Windows x64 installers, creates the immutable `v<upstream>-care.<N>` tag, and publishes the GitHub Release.
+The workflow verifies that the Pre-release's `integration` commit contains both `custom` and the official upstream release, checks every prebuilt installer's `.sha256` sidecar against GitHub's uploaded asset SHA-256 digest without rebuilding or re-uploading binaries, generates release notes spanning back to the previous promoted Stable Release (skipping unpromoted pre-release numbers), and flips the GitHub Release to `prerelease: false` / `make_latest: true` while preserving `care-nightly-meta` so subsequent hourly Nightly runs remain idempotent.
 
 ## 6. Repository Secrets & Signing Configuration
 

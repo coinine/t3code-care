@@ -5,10 +5,26 @@ const { createHash } = require("node:crypto");
 const NIGHTLY_TAG_PATTERN = /^v(\d+\.\d+\.\d+)-nightly\.(\d{8})\.(\d+)$/u;
 const CARE_TAG_PATTERN = /^v(\d+\.\d+\.\d+)-care\.(\d+)$/u;
 const SHA_PATTERN = /^[a-f0-9]{40}$/u;
+const TAG_PATTERN = /^[0-9A-Za-z._-]+$/u;
 const NIGHTLY_META_PATTERN =
   /<!--\s*care-nightly-meta\s+custom=([a-f0-9]{40})\s+upstream=([a-f0-9]{40})\s+(?:integration|merged)=([a-f0-9]{40})(?:\s+release=([0-9A-Za-z._-]+))?(?:\s+version=([0-9A-Za-z._-]+))?\s*-->/u;
+const NIGHTLY_BANNER_PATTERN = /^>\s*\*\*夜间(?:预发布)?构建（Nightly[^\n]*\n*/mu;
 
 const digest = (data) => createHash("sha256").update(data).digest("hex");
+
+function assertSha(value, label) {
+  if (typeof value !== "string" || !SHA_PATTERN.test(value)) {
+    throw new Error(`Invalid ${label} SHA: ${String(value)}`);
+  }
+  return value;
+}
+
+function assertTag(value, label = "release tag") {
+  if (typeof value !== "string" || !TAG_PATTERN.test(value.trim())) {
+    throw new Error(`Invalid ${label}: ${String(value)}`);
+  }
+  return value.trim();
+}
 
 function verifyChecksum(name, data, checksum) {
   const hash = digest(data);
@@ -18,11 +34,28 @@ function verifyChecksum(name, data, checksum) {
   }
 }
 
+function parseChecksumLine(checksum, expectedName) {
+  if (typeof checksum !== "string") {
+    throw new Error(`Missing checksum content for ${expectedName}`);
+  }
+  const trimmed = checksum.trim();
+  const match = /^([a-f0-9]{64}) [ *](.+)$/u.exec(trimmed);
+  if (!match || match[2] !== expectedName) {
+    throw new Error(`Invalid checksum format for ${expectedName}: ${trimmed}`);
+  }
+  return { hash: match[1], line: trimmed };
+}
+
 function parseCareTag(tag) {
   if (typeof tag !== "string") return null;
   const match = CARE_TAG_PATTERN.exec(tag.trim());
   if (!match) return null;
-  return { tag: match[0], version: match[1], revision: Number(match[2]) };
+  return {
+    tag: match[0],
+    version: match[1],
+    careVersion: `${match[1]}-care.${Number(match[2])}`,
+    revision: Number(match[2]),
+  };
 }
 
 function parseNightlyTag(tag) {
@@ -37,17 +70,60 @@ function parseNightlyTag(tag) {
   };
 }
 
+function compareBaseSemverStrings(leftVersion, rightVersion) {
+  const lv = leftVersion.split(".").map(Number);
+  const rv = rightVersion.split(".").map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    if (lv[i] !== rv[i]) return lv[i] - rv[i];
+  }
+  return 0;
+}
+
 function compareNightlyTags(left, right) {
   const lp = parseNightlyTag(left);
   const rp = parseNightlyTag(right);
   if (!lp || !rp) return 0;
-  const lv = lp.version.split(".").map(Number);
-  const rv = rp.version.split(".").map(Number);
-  for (let i = 0; i < 3; i += 1) {
-    if (lv[i] !== rv[i]) return lv[i] - rv[i];
-  }
+  const baseDiff = compareBaseSemverStrings(lp.version, rp.version);
+  if (baseDiff !== 0) return baseDiff;
   if (lp.date !== rp.date) return lp.date - rp.date;
   return lp.build - rp.build;
+}
+
+// Orders unified Care build tags (`vX.Y.Z-care.N`) and legacy Nightly tags (`vX.Y.Z-nightly.YYYYMMDD.B`).
+function compareCareBuildTags(left, right) {
+  const lc = parseCareTag(left);
+  const rc = parseCareTag(right);
+  const ln = lc ? null : parseNightlyTag(left);
+  const rn = rc ? null : parseNightlyTag(right);
+  const leftBase = lc?.version ?? ln?.version;
+  const rightBase = rc?.version ?? rn?.version;
+  if (!leftBase || !rightBase) return 0;
+
+  const baseDiff = compareBaseSemverStrings(leftBase, rightBase);
+  if (baseDiff !== 0) return baseDiff;
+
+  if (lc && rc) return lc.revision - rc.revision;
+  if (lc && rn) return 1;
+  if (ln && rc) return -1;
+  return compareNightlyTags(left, right);
+}
+
+function formatNightlyMeta({
+  customSha,
+  upstreamSha,
+  integrationSha,
+  mergedSha,
+  upstreamTag,
+  version,
+}) {
+  assertSha(customSha, "custom");
+  assertSha(upstreamSha, "upstream");
+  const targetSha = assertSha(integrationSha || mergedSha, "integration");
+  const releasePart = upstreamTag
+    ? ` release=${assertTag(upstreamTag, "upstream release tag")}`
+    : "";
+  const versionPart = version ? ` version=${assertTag(version, "build version")}` : "";
+  return `<!-- care-nightly-meta custom=${customSha} upstream=${upstreamSha} integration=${targetSha}${releasePart}${versionPart} -->`;
 }
 
 function parseNightlyMeta(body) {
@@ -64,6 +140,25 @@ function parseNightlyMeta(body) {
   };
 }
 
+function hasRequiredMacAsset(release) {
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const hasDmg = assets.some((asset) => asset.name.endsWith("-arm64.dmg"));
+  const hasSha = assets.some((asset) => asset.name.endsWith("-arm64.dmg.sha256"));
+  return hasDmg && hasSha;
+}
+
+function hasRequiredWindowsAsset(release) {
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const hasExe = assets.some((asset) => asset.name.endsWith("-x64.exe"));
+  const hasSha = assets.some((asset) => asset.name.endsWith("-x64.exe.sha256"));
+  return hasExe && hasSha;
+}
+
+function hasRequiredReleaseAssets(release, { requireWindows = true } = {}) {
+  const needWin = requireWindows !== false && requireWindows !== "false";
+  return hasRequiredMacAsset(release) && (!needWin || hasRequiredWindowsAsset(release));
+}
+
 function nextCareReleaseTag(baseVersion, existingTags) {
   if (!/^\d+\.\d+\.\d+$/u.test(baseVersion)) {
     throw new Error(`Invalid base version: ${String(baseVersion)}`);
@@ -78,24 +173,15 @@ function nextCareReleaseTag(baseVersion, existingTags) {
   return `v${baseVersion}-care.${maxRevision + 1}`;
 }
 
+function resolveRequireWindowsInput(inputs = {}) {
+  const raw = inputs.require_windows !== undefined ? inputs.require_windows : inputs.build_windows;
+  if (raw === false || raw === "false") return false;
+  return true;
+}
+
 function releasePlan({ eventName, ref, payload }) {
   if (eventName === "push" && ref === "refs/heads/custom") {
     return { mode: "check" };
-  }
-  if (eventName === "push" && ref.startsWith("refs/tags/")) {
-    if (!payload?.created || payload?.deleted) {
-      throw new Error("Only newly created Care tags publish automatically.");
-    }
-    const tag = ref.slice("refs/tags/".length);
-    const parsed = parseCareTag(tag);
-    if (!parsed) throw new Error("Expected a tag like v0.1.17-care.1");
-    return {
-      mode: "release",
-      tag: parsed.tag,
-      version: parsed.version,
-      source: "tag",
-      buildWindows: true,
-    };
   }
   if (eventName === "workflow_dispatch") {
     const inputs = payload?.inputs ?? {};
@@ -103,59 +189,73 @@ function releasePlan({ eventName, ref, payload }) {
     if (!["release", "test", "update"].includes(mode)) {
       throw new Error(`Unsupported release mode: ${String(mode)}`);
     }
-    const buildWindows = inputs.build_windows !== false && inputs.build_windows !== "false";
-    const nightlyTag = typeof inputs.nightly_tag === "string" ? inputs.nightly_tag.trim() : "";
-    const releaseTag = typeof inputs.release_tag === "string" ? inputs.release_tag.trim() : "";
-    if (nightlyTag && !parseNightlyTag(nightlyTag)) {
-      throw new Error("Expected nightly_tag like v0.1.17-nightly.20261222.1");
+    const requireWindows = resolveRequireWindowsInput(inputs);
+    const rawTag = [inputs.tag, inputs.release_tag, inputs.nightly_tag]
+      .find((candidate) => typeof candidate === "string" && candidate.trim().length > 0)
+      ?.trim();
+
+    if (rawTag && parseNightlyTag(rawTag)) {
+      throw new Error(
+        `Legacy Nightly tag ${rawTag} baked Nightly branding/version and cannot be promoted in-place without recompiling. Run Care nightly build to produce a vX.Y.Z-care.N pre-release first.`,
+      );
     }
-    if (releaseTag && !parseCareTag(releaseTag)) {
-      throw new Error("Expected release_tag like v0.1.17-care.1");
+    if (rawTag && !parseCareTag(rawTag)) {
+      throw new Error(`Expected a Care tag like v0.1.17-care.4, received: ${rawTag}`);
     }
-    if (mode === "update" && !releaseTag) {
-      throw new Error("Update mode requires an explicit release_tag (for example v0.1.17-care.1).");
+    if (mode === "update" && !rawTag) {
+      throw new Error("Update mode requires an explicit Care tag (for example v0.1.17-care.4).");
     }
+
+    const parsed = rawTag ? parseCareTag(rawTag) : null;
     return {
       mode,
-      source: "nightly",
-      buildWindows,
-      nightlyTag: nightlyTag || undefined,
-      tag: releaseTag || undefined,
-      version: releaseTag ? parseCareTag(releaseTag).version : undefined,
+      requireWindows,
+      tag: parsed?.tag,
+      version: parsed?.version,
+      careVersion: parsed?.careVersion,
     };
   }
-  throw new Error("Run workflow_dispatch to promote a Nightly or push a new Care tag.");
+  throw new Error("Run workflow_dispatch to promote a Care Nightly pre-release.");
 }
 
-async function resolveNightlyRelease({ github, repo, nightlyTag }) {
+async function resolvePromotableRelease({ github, repo, tag, mode = "release" }) {
   const api = github.rest.repos;
-  if (nightlyTag) {
-    const { data: release } = await api.getReleaseByTag({ ...repo, tag: nightlyTag });
+  if (tag) {
+    const { data: release } = await api.getReleaseByTag({ ...repo, tag });
     if (release.draft) {
-      throw new Error(`Nightly release ${nightlyTag} is still a draft.`);
+      throw new Error(`Release ${tag} is still a draft and cannot be promoted.`);
     }
-    const parsed = parseNightlyTag(release.tag_name);
+    const parsed = parseCareTag(release.tag_name);
     if (!parsed) {
-      throw new Error(`Tag ${release.tag_name} is not a valid Nightly tag.`);
+      throw new Error(`Tag ${release.tag_name} is not a valid Care vX.Y.Z-care.N tag.`);
     }
-    const meta = parseNightlyMeta(release.body);
-    return { release, parsed, meta };
+    if (mode === "release" && !release.prerelease) {
+      throw new Error(
+        `Release ${tag} is already a formal release (prerelease=false). Use mode=update to refresh release notes.`,
+      );
+    }
+    if (mode === "update" && (release.prerelease || release.immutable)) {
+      throw new Error(
+        `Update mode requires an existing, already-promoted, editable formal Care release (${tag}).`,
+      );
+    }
+    return { release, parsed, meta: parseNightlyMeta(release.body) };
   }
 
-  const { data: releases } = await api.listReleases({ ...repo, per_page: 40 });
-  const nightlies = releases
-    .filter((release) => !release.draft && release.prerelease && parseNightlyTag(release.tag_name))
-    .sort((left, right) => compareNightlyTags(right.tag_name, left.tag_name));
+  const { data: releases } = await api.listReleases({ ...repo, per_page: 50 });
+  const candidates = releases
+    .filter((release) => !release.draft && release.prerelease && parseCareTag(release.tag_name))
+    .sort((left, right) => compareCareBuildTags(right.tag_name, left.tag_name));
 
-  const newest = nightlies[0];
+  const newest = candidates[0];
   if (!newest) {
     throw new Error(
-      "No published Nightly prerelease found to promote. Run the Nightly workflow first.",
+      "No unpromoted Care Nightly pre-release (vX.Y.Z-care.N) found to promote. Run Care nightly build first.",
     );
   }
   return {
     release: newest,
-    parsed: parseNightlyTag(newest.tag_name),
+    parsed: parseCareTag(newest.tag_name),
     meta: parseNightlyMeta(newest.body),
   };
 }
@@ -188,11 +288,25 @@ async function resolveTagCommitSha({ github, repo, tag, fallbackSha }) {
   throw new Error(`Could not resolve commit SHA for tag ${tag}.`);
 }
 
-async function listExistingCareTags({ github, repo }) {
+async function listExistingCareTags({ github, repo, baseVersion }) {
   const tags = new Set();
   const { data: releases } = await github.rest.repos.listReleases({ ...repo, per_page: 100 });
   for (const release of releases) {
     if (parseCareTag(release.tag_name)) tags.add(release.tag_name);
+  }
+  if (github.rest?.git?.listMatchingRefs) {
+    try {
+      const prefix = baseVersion ? `tags/v${baseVersion}-care.` : "tags/v";
+      const { data: refs } = await github.rest.git.listMatchingRefs({ ...repo, ref: prefix });
+      for (const entry of refs) {
+        const refName =
+          typeof entry.ref === "string" ? entry.ref.replace(/^refs\/tags\//u, "") : "";
+        if (parseCareTag(refName)) tags.add(refName);
+      }
+      return [...tags];
+    } catch {
+      // Fall back to repos.listTags below when git.listMatchingRefs is unavailable.
+    }
   }
   try {
     const { data: gitTags } = await github.rest.repos.listTags({ ...repo, per_page: 100 });
@@ -205,23 +319,112 @@ async function listExistingCareTags({ github, repo }) {
   return [...tags];
 }
 
-async function checkExistingRelease({ github, repo, mode, tag, draftId }) {
-  let existing;
-  try {
-    existing = (await github.rest.repos.getReleaseByTag({ ...repo, tag })).data;
-  } catch (error) {
-    if (error.status !== 404) throw error;
+function extractBodyChecksumMap(body) {
+  const map = new Map();
+  if (typeof body !== "string") return map;
+  const pattern = /`([a-f0-9]{64}) [ *](T3-Code-Care-[^`\r\n]+)`/gu;
+  let match;
+  while ((match = pattern.exec(body)) !== null) {
+    map.set(match[2], `${match[1]}  ${match[2]}`);
   }
-  if (mode === "release" && existing && !(draftId && existing.id === draftId && existing.draft)) {
-    throw new Error(`Release ${tag} already exists. Use mode=update or choose a new tag.`);
+  return map;
+}
+
+async function readSidecarChecksumText({
+  github,
+  repo,
+  sidecarAsset,
+  expectedName,
+  bodyChecksums,
+}) {
+  if (github.rest?.repos?.getReleaseAsset) {
+    const response = await github.rest.repos.getReleaseAsset({
+      ...repo,
+      asset_id: sidecarAsset.id,
+      headers: { accept: "application/octet-stream" },
+    });
+    const raw = response?.data;
+    if (Buffer.isBuffer(raw)) return raw.toString("utf8");
+    if (raw instanceof ArrayBuffer) return Buffer.from(raw).toString("utf8");
+    if (typeof raw === "string") return raw;
   }
-  if (
-    mode === "update" &&
-    (!existing || existing.draft || existing.immutable || existing.tag_name !== tag)
-  ) {
-    throw new Error("Update requires an existing, published, editable Care release.");
+  if (bodyChecksums.has(expectedName)) {
+    return bodyChecksums.get(expectedName);
   }
-  return existing;
+  return null;
+}
+
+// Verifies existing pre-release installer assets and SHA-256 digests in-place without rebuilding.
+async function verifyReleaseAssetIntegrity({ github, repo, release, tag, requireWindows = true }) {
+  const parsed = parseCareTag(tag);
+  if (!parsed) throw new Error(`Invalid Care tag: ${String(tag)}`);
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const bodyChecksums = extractBodyChecksumMap(release?.body);
+  const needWin = requireWindows !== false && requireWindows !== "false";
+
+  const specs = [
+    { suffix: "arm64.dmg", required: true },
+    { suffix: "x64.exe", required: needWin },
+  ];
+
+  const checksumLines = [];
+  let hasWindows = false;
+
+  for (const { suffix, required } of specs) {
+    const installerName = `T3-Code-Care-${parsed.careVersion}-${suffix}`;
+    const sidecarName = `${installerName}.sha256`;
+    const installer = assets.find((asset) => asset.name === installerName);
+    const sidecar = assets.find((asset) => asset.name === sidecarName);
+
+    if (!installer || !sidecar) {
+      if (required || installer || sidecar) {
+        throw new Error(
+          `Release ${tag} is missing required prebuilt asset(s): ${!installer ? installerName : sidecarName}`,
+        );
+      }
+      continue;
+    }
+
+    if (installer.state && installer.state !== "uploaded") {
+      throw new Error(
+        `Asset ${installerName} is in state '${installer.state}', expected 'uploaded'.`,
+      );
+    }
+    if (typeof installer.size === "number" && installer.size <= 0) {
+      throw new Error(`Asset ${installerName} is empty (size=${installer.size}).`);
+    }
+
+    const sidecarText = await readSidecarChecksumText({
+      github,
+      repo,
+      sidecarAsset: sidecar,
+      expectedName: installerName,
+      bodyChecksums,
+    });
+
+    const digestHash =
+      typeof installer.digest === "string" && installer.digest.startsWith("sha256:")
+        ? installer.digest.slice("sha256:".length).toLowerCase()
+        : null;
+
+    if (sidecarText !== null) {
+      const { hash, line } = parseChecksumLine(sidecarText, installerName);
+      if (digestHash && digestHash !== hash) {
+        throw new Error(
+          `SHA-256 mismatch for ${installerName}: .sha256 sidecar has ${hash}, GitHub asset digest has ${digestHash}.`,
+        );
+      }
+      checksumLines.push(line);
+    } else if (digestHash && /^[a-f0-9]{64}$/u.test(digestHash)) {
+      checksumLines.push(`${digestHash}  ${installerName}`);
+    } else {
+      throw new Error(`Could not verify SHA-256 digest for ${installerName} on release ${tag}.`);
+    }
+
+    if (suffix === "x64.exe") hasWindows = true;
+  }
+
+  return { checksumLines, hasWindows };
 }
 
 async function plan({ github, context, core }) {
@@ -232,139 +435,78 @@ async function plan({ github, context, core }) {
     return base;
   }
 
-  let commitSha = context.sha;
-  let tag = base.tag;
-  let version = base.version;
-  let promotedFrom = "";
+  const candidate = await resolvePromotableRelease({
+    github,
+    repo,
+    tag: base.tag,
+    mode: base.mode,
+  });
+  const tag = candidate.parsed.tag;
+  const version = candidate.parsed.version;
+  const careVersion = candidate.parsed.careVersion;
+  const commitSha = await resolveTagCommitSha({
+    github,
+    repo,
+    tag,
+    fallbackSha: candidate.meta?.integrationSha || candidate.release.target_commitish,
+  });
+
   let upstreamTag = "";
   let upstreamSha = "";
   let customSha = "";
 
-  if (base.source === "tag") {
-    const tagSha = await resolveTagCommitSha({ github, repo, tag });
-    if (tagSha !== context.sha) {
-      throw new Error(`Tag ${tag} moved (${tagSha} !== ${context.sha}).`);
+  if (candidate.meta) {
+    if (candidate.meta.integrationSha && candidate.meta.integrationSha !== commitSha) {
+      throw new Error(
+        `Pre-release ${tag} tag commit (${commitSha.slice(0, 8)}) disagrees with recorded integration SHA (${candidate.meta.integrationSha.slice(0, 8)}).`,
+      );
     }
-    await checkExistingRelease({ github, repo, mode: base.mode, tag });
-  } else if (base.mode === "update") {
-    await checkExistingRelease({ github, repo, mode: "update", tag });
-    if (base.nightlyTag) {
-      const nightly = await resolveNightlyRelease({ github, repo, nightlyTag: base.nightlyTag });
-      promotedFrom = nightly.release.tag_name;
-      commitSha = await resolveTagCommitSha({
-        github,
-        repo,
-        tag: nightly.release.tag_name,
-        fallbackSha: nightly.meta?.integrationSha || nightly.release.target_commitish,
-      });
-      upstreamTag = nightly.meta?.upstreamTag || "";
-      upstreamSha = nightly.meta?.upstreamSha || "";
-      customSha = nightly.meta?.customSha || "";
-    } else {
-      commitSha = await resolveTagCommitSha({ github, repo, tag });
-    }
-  } else {
-    // Promote Nightly -> Stable Release (or test build of Nightly promotion).
-    const nightly = await resolveNightlyRelease({ github, repo, nightlyTag: base.nightlyTag });
-    promotedFrom = nightly.release.tag_name;
-    version = base.version || nightly.parsed.version;
-    if (base.tag) {
-      const parsedRelease = parseCareTag(base.tag);
-      if (parsedRelease.version !== nightly.parsed.version) {
-        throw new Error(
-          `Release tag ${base.tag} base version (${parsedRelease.version}) does not match Nightly ${promotedFrom} (${nightly.parsed.version}).`,
-        );
-      }
-      tag = base.tag;
-    } else {
-      const existingTags = await listExistingCareTags({ github, repo });
-      tag = nextCareReleaseTag(version, existingTags);
-    }
-
-    commitSha = await resolveTagCommitSha({
+    await assertAncestor({
       github,
       repo,
-      tag: promotedFrom,
-      fallbackSha: nightly.meta?.integrationSha || nightly.release.target_commitish,
+      ancestorSha: candidate.meta.customSha,
+      descendantSha: commitSha,
+      label: "custom",
     });
-    if (nightly.meta) {
-      if (nightly.meta.integrationSha && nightly.meta.integrationSha !== commitSha) {
-        throw new Error(
-          `Nightly ${promotedFrom} tag commit (${commitSha.slice(0, 8)}) disagrees with recorded integration SHA (${nightly.meta.integrationSha.slice(0, 8)}).`,
-        );
-      }
-      await assertAncestor({
-        github,
-        repo,
-        ancestorSha: nightly.meta.customSha,
-        descendantSha: commitSha,
-        label: "custom",
-      });
-      await assertAncestor({
-        github,
-        repo,
-        ancestorSha: nightly.meta.upstreamSha,
-        descendantSha: commitSha,
-        label: "upstream",
-      });
-      upstreamTag = nightly.meta.upstreamTag || "";
-      upstreamSha = nightly.meta.upstreamSha || "";
-      customSha = nightly.meta.customSha || "";
-    }
-    if (base.mode === "release") {
-      await checkExistingRelease({ github, repo, mode: "release", tag });
-    }
+    await assertAncestor({
+      github,
+      repo,
+      ancestorSha: candidate.meta.upstreamSha,
+      descendantSha: commitSha,
+      label: "upstream",
+    });
+    upstreamTag = candidate.meta.upstreamTag || "";
+    upstreamSha = candidate.meta.upstreamSha || "";
+    customSha = candidate.meta.customSha || "";
   }
+
+  const integrity = await verifyReleaseAssetIntegrity({
+    github,
+    repo,
+    release: candidate.release,
+    tag,
+    requireWindows: base.requireWindows,
+  });
 
   const resolved = {
     mode: base.mode,
-    build_windows: base.buildWindows !== false ? "true" : "false",
+    require_windows: base.requireWindows !== false ? "true" : "false",
+    build_windows: base.requireWindows !== false ? "true" : "false",
     tag,
     version,
+    care_version: careVersion,
     commit_sha: commitSha,
-    promoted_from: promotedFrom,
+    promoted_from: tag,
     upstream_tag: upstreamTag,
     upstream_sha: upstreamSha,
     custom_sha: customSha,
+    release_id: String(candidate.release.id ?? ""),
+    has_windows: integrity.hasWindows ? "true" : "false",
   };
   for (const [key, value] of Object.entries(resolved)) {
     core.setOutput(key, value);
   }
-  return resolved;
-}
-
-function readAssets(tag, assetsDir = "assets", options = {}) {
-  const requireMac = options.requireMac !== false;
-  const requireWindows = options.requireWindows === true;
-  const files = new Map();
-  const specs = [
-    { suffix: "arm64.dmg", required: requireMac },
-    { suffix: "x64.exe", required: requireWindows },
-  ];
-
-  for (const { suffix, required } of specs) {
-    const name = "T3-Code-Care-" + tag.slice(1) + "-" + suffix;
-    const assetPath = path.join(assetsDir, name);
-    if (!fs.existsSync(assetPath)) {
-      if (required) {
-        throw new Error(`Missing required release asset: ${name}`);
-      }
-      continue;
-    }
-    const data = fs.readFileSync(assetPath);
-    const checksum = fs.readFileSync(assetPath + ".sha256", "utf8");
-    verifyChecksum(name, data, checksum);
-    files.set(name, data);
-    files.set(name + ".sha256", Buffer.from(checksum));
-  }
-
-  if (files.size === 0) {
-    throw new Error(`No release assets found in ${assetsDir} for ${tag}.`);
-  }
-
-  const guide = "docs/releases/" + tag + "-quickstart.txt";
-  if (fs.existsSync(guide)) files.set(tag + "-quickstart.txt", fs.readFileSync(guide));
-  return files;
+  return { ...resolved, checksumLines: integrity.checksumLines };
 }
 
 // Upload and verify every byte before moving any public names. Keep previous IDs until commit.
@@ -422,7 +564,6 @@ async function ensureReleaseTag({ github, repo, tag, sha }) {
     const { data } = await github.rest.git.getRef({ ...repo, ref: `tags/${tag}` });
     const existingSha = data.object?.sha;
     if (existingSha && existingSha !== sha) {
-      // Tag could be an annotated tag; resolve its commit via getCommit.
       const resolved = await resolveTagCommitSha({ github, repo, tag });
       if (resolved !== sha) {
         throw new Error(
@@ -441,54 +582,108 @@ async function ensureReleaseTag({ github, repo, tag, sha }) {
   });
 }
 
-async function publish({ github, context, core, meta = {}, assetsDir = "assets" }) {
-  const mode = meta.mode;
-  const tag = meta.tag;
-  const commitSha = meta.commitSha || context.sha;
-  const promotedFrom = meta.promotedFrom || "";
-  const upstreamTag = meta.upstreamTag || "";
-  const upstreamSha = meta.upstreamSha || "";
-  const customSha = meta.customSha || "";
+async function findPreviousStableCareTag({ api, repo, currentTag }) {
+  if (!api.listReleases) return undefined;
+  const { data: releases } = await api.listReleases({ ...repo, per_page: 50 });
+  const previous = releases
+    .filter(
+      (release) =>
+        !release.draft &&
+        !release.prerelease &&
+        parseCareTag(release.tag_name) &&
+        compareCareBuildTags(release.tag_name, currentTag) < 0,
+    )
+    .sort((left, right) => compareCareBuildTags(right.tag_name, left.tag_name));
+  return previous[0]?.tag_name;
+}
 
-  if (!["release", "update"].includes(mode)) throw new Error("No publication requested");
-  if (!parseCareTag(tag)) throw new Error(`Invalid Care release tag: ${String(tag)}`);
-  if (!SHA_PATTERN.test(commitSha)) throw new Error(`Invalid commit SHA: ${String(commitSha)}`);
+function stripReleaseMetadataAndNightlyBanner(rawBody) {
+  return (rawBody || "")
+    .replace(/<!--\s*care-build\s*-->[\s\S]*?<!--\s*\/care-build\s*-->/gu, "")
+    .replace(/<!--\s*care-nightly-meta\b[\s\S]*?-->/gu, "")
+    .replace(/^>\s*\*\*非官方衍生版本（Unofficial Derivative）\*\*[^\n]*\n*/mu, "")
+    .replace(NIGHTLY_BANNER_PATTERN, "")
+    .trim();
+}
 
-  const api = github.rest.repos;
-  const repo = context.repo;
-  const requireWindows = meta.requireWindows === true || meta.requireWindows === "true";
-  const files = readAssets(tag, assetsDir, { requireMac: true, requireWindows });
-  const existing = await checkExistingRelease({ github, repo, mode, tag });
-
-  if (mode === "release") {
-    await ensureReleaseTag({ github, repo, tag, sha: commitSha });
+async function resolvePromotedReleaseNotes({
+  api,
+  repo,
+  tag,
+  commitSha,
+  mode,
+  existingBody,
+  docsDir = "docs/releases",
+}) {
+  const notesPath = path.join(docsDir, `${tag}.md`);
+  if (fs.existsSync(notesPath)) {
+    return fs.readFileSync(notesPath, "utf8").trim();
   }
-
-  const notesPath = "docs/releases/" + tag + ".md";
-  const release =
-    existing ??
-    (
-      await api.createRelease({
+  const strippedExisting = stripReleaseMetadataAndNightlyBanner(existingBody);
+  if (mode === "release" && api.generateReleaseNotes) {
+    try {
+      const previousTag = await findPreviousStableCareTag({ api, repo, currentTag: tag });
+      const { data } = await api.generateReleaseNotes({
         ...repo,
         tag_name: tag,
         target_commitish: commitSha,
-        name: "Care Edition (Unofficial) " + tag,
-        prerelease: false,
-        draft: true,
-        make_latest: "true",
-        ...(fs.existsSync(notesPath)
-          ? { body: fs.readFileSync(notesPath, "utf8") }
-          : { generate_release_notes: true }),
-      })
-    ).data;
+        ...(previousTag ? { previous_tag_name: previousTag } : {}),
+      });
+      if (typeof data?.body === "string" && data.body.trim().length > 0) {
+        return data.body.trim();
+      }
+    } catch {
+      // Fall back to existing release notes if GitHub release-notes generation is unavailable.
+    }
+  }
+  return strippedExisting;
+}
+
+// Promotes a verified Nightly pre-release (`prerelease: true`) to a formal Care release (`prerelease: false`) in-place without recompiling.
+async function publish({ github, context, core, meta = {}, docsDir = "docs/releases" }) {
+  const mode = meta.mode;
+  const tag = meta.tag;
+  if (!["release", "update"].includes(mode)) throw new Error("No publication requested");
+  const parsed = parseCareTag(tag);
+  if (!parsed) throw new Error(`Invalid Care release tag: ${String(tag)}`);
+
+  const api = github.rest.repos;
+  const repo = context.repo;
+  const candidate = await resolvePromotableRelease({ github, repo, tag, mode });
+  const release = candidate.release;
+
+  const commitSha =
+    meta.commitSha ||
+    (await resolveTagCommitSha({
+      github,
+      repo,
+      tag,
+      fallbackSha: candidate.meta?.integrationSha || release.target_commitish,
+    }));
+  if (!SHA_PATTERN.test(commitSha)) throw new Error(`Invalid commit SHA: ${String(commitSha)}`);
+
+  const requireWindows =
+    meta.requireWindows !== undefined
+      ? meta.requireWindows === true || meta.requireWindows === "true"
+      : true;
+  const integrity = await verifyReleaseAssetIntegrity({
+    github,
+    repo,
+    release,
+    tag,
+    requireWindows,
+  });
+
+  await ensureReleaseTag({ github, repo, tag, sha: commitSha });
+
+  const nightlyMeta = candidate.meta;
+  const upstreamTag = meta.upstreamTag || nightlyMeta?.upstreamTag || "";
+  const upstreamSha = meta.upstreamSha || nightlyMeta?.upstreamSha || "";
+  const customSha = meta.customSha || nightlyMeta?.customSha || "";
 
   const provenanceLines = [
+    `- **发布方式**：由夜间预发布版 \`${tag}\` 原地转正（零重新编译，二进制与 SHA-256 完全一致）`,
     `- **构建提交**：[\`${commitSha.slice(0, 8)}\`](https://github.com/${repo.owner}/${repo.repo}/commit/${commitSha})`,
-    ...(promotedFrom
-      ? [
-          `- **晋升来源 Nightly**：[\`${promotedFrom}\`](https://github.com/${repo.owner}/${repo.repo}/releases/tag/${promotedFrom})`,
-        ]
-      : []),
     ...(upstreamTag
       ? [
           `- **上游官方 Release**：[\`pingdotgg/t3code@${upstreamTag}\`](https://github.com/pingdotgg/t3code/releases/tag/${upstreamTag})${
@@ -503,66 +698,111 @@ async function publish({ github, context, core, meta = {}, assetsDir = "assets" 
       : []),
   ];
 
-  const hasWindows = Array.from(files.keys()).some((name) => name.endsWith("-x64.exe"));
-  const marker = "<!-- care-build -->";
   const block = [
-    marker,
+    "<!-- care-build -->",
     "### Care 桌面安装包（非官方衍生版 / Unofficial Derivative）",
     "> 本安装包基于 MIT 协议的 [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code) 源码构建，与 T3 Tools, Inc. 无关联、未经其官方背书或维护。",
     ...provenanceLines,
-    hasWindows
+    integrity.hasWindows
       ? "Mac ARM64 版使用本地签名（未经 Apple 公证）。Windows x64 版未签名。"
       : "Mac ARM64 版使用本地签名（未经 Apple 公证）。",
-    ...Array.from(files.keys())
-      .filter((name) => name.endsWith(".sha256"))
-      .map((name) => "- `" + files.get(name).toString("utf8").trim() + "`"),
+    ...integrity.checksumLines.map((line) => `- \`${line}\``),
     "<!-- /care-build -->",
   ].join("\n\n");
 
-  const body = (release.body || "")
-    .replace(/<!-- care-build -->[\s\S]*?<!-- \/care-build -->/g, "")
-    .trim();
+  const preservedNightlyMeta =
+    nightlyMeta || (SHA_PATTERN.test(customSha) && SHA_PATTERN.test(upstreamSha))
+      ? formatNightlyMeta({
+          customSha: nightlyMeta?.customSha || customSha,
+          upstreamSha: nightlyMeta?.upstreamSha || upstreamSha,
+          integrationSha: nightlyMeta?.integrationSha || commitSha,
+          upstreamTag: upstreamTag || undefined,
+          version: nightlyMeta?.version || parsed.careVersion,
+        })
+      : "";
 
-  await replaceAssets({
+  const notesBody = await resolvePromotedReleaseNotes({
     api,
     repo,
-    release,
-    files,
-    run: "care-" + context.runId + "-" + (process.env.GITHUB_RUN_ATTEMPT || "1"),
-    warn: core.warning,
-    finish: async () => {
-      await checkExistingRelease({ github, repo, mode, tag, draftId: release.id });
-      const { data: fresh } = await api.getRelease({ ...repo, release_id: release.id });
-      if (fresh.body !== release.body || fresh.tag_name !== tag || fresh.draft !== release.draft) {
-        throw new Error("Release changed during upload.");
-      }
-      await api.updateRelease({
-        ...repo,
-        release_id: release.id,
-        body: (body ? body + "\n\n" : "") + block,
-        ...(existing ? {} : { draft: false, prerelease: false, make_latest: "true" }),
-      });
-    },
+    tag,
+    commitSha,
+    mode,
+    existingBody: release.body,
+    docsDir,
   });
+
+  const nextBody = [notesBody, block, preservedNightlyMeta].filter(Boolean).join("\n\n");
+  const releaseName = `Care Edition (Unofficial) ${tag}`;
+
+  const guidePath = path.join(docsDir, `${tag}-quickstart.txt`);
+  if (fs.existsSync(guidePath)) {
+    const files = new Map([[`${tag}-quickstart.txt`, fs.readFileSync(guidePath)]]);
+    await replaceAssets({
+      api,
+      repo,
+      release,
+      files,
+      run: "care-" + context.runId + "-" + (process.env.GITHUB_RUN_ATTEMPT || "1"),
+      warn: core.warning,
+      finish: async () => {
+        await api.updateRelease({
+          ...repo,
+          release_id: release.id,
+          name: releaseName,
+          target_commitish: commitSha,
+          prerelease: false,
+          draft: false,
+          make_latest: "true",
+          body: nextBody,
+        });
+      },
+    });
+  } else {
+    await api.updateRelease({
+      ...repo,
+      release_id: release.id,
+      name: releaseName,
+      target_commitish: commitSha,
+      prerelease: false,
+      draft: false,
+      make_latest: "true",
+      body: nextBody,
+    });
+  }
 
   const releaseUrl = `https://github.com/${repo.owner}/${repo.repo}/releases/tag/${tag}`;
   if (core.setOutput) core.setOutput("release_url", releaseUrl);
-  return { releaseId: release.id, tag, commitSha, releaseUrl };
+  return {
+    releaseId: release.id,
+    tag,
+    commitSha,
+    releaseUrl,
+    checksumLines: integrity.checksumLines,
+  };
 }
 
 module.exports = {
   NIGHTLY_TAG_PATTERN,
   CARE_TAG_PATTERN,
+  assertSha,
+  assertTag,
   parseCareTag,
   parseNightlyTag,
   compareNightlyTags,
+  compareCareBuildTags,
+  formatNightlyMeta,
   parseNightlyMeta,
+  hasRequiredMacAsset,
+  hasRequiredWindowsAsset,
+  hasRequiredReleaseAssets,
+  listExistingCareTags,
   nextCareReleaseTag,
   plan,
   publish,
+  promote: publish,
   releasePlan,
-  resolveNightlyRelease,
-  readAssets,
+  resolvePromotableRelease,
+  verifyReleaseAssetIntegrity,
   replaceAssets,
   verifyChecksum,
   ensureReleaseTag,

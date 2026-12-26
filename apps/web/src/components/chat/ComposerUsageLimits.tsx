@@ -1,10 +1,7 @@
 import { QUOTA_COPY, quotaRequestLabel } from "@t3tools/client-runtime/state/quotaProtection";
-import type {
-  EnvironmentId,
-  UsageLimitsReport,
-  ServerProvider,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";

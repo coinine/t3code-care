@@ -6,7 +6,8 @@ import {
   quotaWindowLabel,
   quotaModelTone,
 } from "@t3tools/client-runtime/state/quotaProtection";
-import type { QuotaProtectionState, ServerProvider } from "@t3tools/contracts";
+import type { QuotaProtectionState } from "@t3tools/contracts/quotaProtection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { quotaWindowMatchesModel } from "@t3tools/shared/usageLimits";
 import { msg, useMessages } from "gt-react";
 import { ShieldAlertIcon, ShieldCheckIcon, ShieldIcon, ShieldQuestionMarkIcon } from "lucide-react";

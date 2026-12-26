@@ -1,5 +1,5 @@
 import { isReasoningControl } from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { msg, type Msg } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";

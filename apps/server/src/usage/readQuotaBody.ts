@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as HttpClientError from "effect/http/HttpClientError";
-import type { HttpClientResponse } from "effect/http";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 export const readQuotaBody = Effect.fn("readQuotaBody")(function* (
   response: HttpClientResponse.HttpClientResponse,

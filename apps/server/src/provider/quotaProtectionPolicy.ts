@@ -1,15 +1,14 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Account keys and request ids must be synchronous and stable across restarts.
 import * as NodeCrypto from "node:crypto";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import type {
   QuotaProtectionPolicy,
   QuotaProtectionRequest,
   QuotaProtectionState,
   QuotaProtectionWindow,
-  RunId,
-  ServerProvider,
-  ServerProviderUsageWindow,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/quotaProtection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { antigravityQuotaPool, quotaWindowMatchesModel } from "@t3tools/shared/usageLimits";
 
 const digest = (...parts: readonly unknown[]) =>

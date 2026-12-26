@@ -2,7 +2,7 @@ import * as MacPermissions from "./permissions/MacPermissions.ts";
 import { handleStdioError } from "./app/stdioErrors.ts";
 
 for (const stream of [process.stdout, process.stderr]) {
-  stream.on("error", handleStdioError);
+  stream.on("error", (error) => handleStdioError(error, stream.fd));
 }
 
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
@@ -68,6 +68,7 @@ import * as DesktopSshEnvironment from "./ssh/DesktopSshEnvironment.ts";
 import * as DesktopSshPasswordPrompts from "./ssh/DesktopSshPasswordPrompts.ts";
 import * as DesktopState from "./app/DesktopState.ts";
 import * as DesktopLegacyLocalStorage from "./app/DesktopLegacyLocalStorage.ts";
+import * as DesktopLowPowerMode from "./telemetry/DesktopLowPowerMode.ts";
 import * as DesktopTelemetryPublisher from "./telemetry/DesktopTelemetryPublisher.ts";
 import * as DesktopRendererHistory from "./telemetry/DesktopRendererHistory.ts";
 import * as CareDesktopUpdates from "./updates/CareDesktopUpdates.ts";
@@ -79,6 +80,7 @@ import * as DesktopBrowserHost from "./preview/DesktopBrowserHost.ts";
 import * as LoopbackTunnel from "./preview/LoopbackTunnel.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as PreviewPasskeys from "./preview/Passkeys.ts";
+import * as DesktopTray from "./window/DesktopTray.ts";
 import * as DesktopWindow from "./window/DesktopWindow.ts";
 import * as DesktopWslBackend from "./wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./wsl/DesktopWslEnvironment.ts";
@@ -198,6 +200,11 @@ const layerDesktopAppActivation = DesktopAppActivation.layer.pipe(
   Layer.provide(layerDesktopWindow),
 );
 
+const layerDesktopTray = DesktopTray.layer.pipe(
+  Layer.provideMerge(layerDesktopWindow),
+  Layer.provideMerge(layerDesktopFoundation),
+);
+
 const layerDesktopShellEnvironment = DesktopShellEnvironment.layer.pipe(
   Layer.provide(
     Layer.succeed(
@@ -221,7 +228,9 @@ const layerDesktopBackend = DesktopBackendPool.layer.pipe(
   Layer.provideMerge(DesktopBackendConfiguration.layer),
   Layer.provideMerge(layerDesktopWslEnvironment),
   Layer.provideMerge(DesktopWslServerTree.layer),
-  Layer.provideMerge(DesktopTelemetryPublisher.layer),
+  Layer.provideMerge(
+    DesktopTelemetryPublisher.layer.pipe(Layer.provide(DesktopLowPowerMode.layer)),
+  ),
   Layer.provideMerge(layerDesktopShellEnvironment),
   Layer.provideMerge(layerDesktopWindow),
 );
@@ -251,6 +260,7 @@ const layerDesktopApplication = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(DesktopCustomFrontend.layer),
   Layer.provideMerge(layerDesktopSnapShot),
+  Layer.provideMerge(layerDesktopTray),
   Layer.provideMerge(CareDesktopUpdates.layer),
   // Keep managed policy available for downstream desktop services.
   Layer.provideMerge(DesktopManagedPolicy.layer),
@@ -279,7 +289,10 @@ const layerDesktopApplicationRuntime = layerDesktopApplication.pipe(
 // Pre-ready setup and Clerk must not yield before Clerk registers its scheme.
 const layerDesktopRuntime = layerDesktopClerk.pipe(
   Layer.flatMap((clerkContext) =>
-    layerDesktopApplicationRuntime.pipe(Layer.provideMerge(Layer.succeedContext(clerkContext))),
+    layerDesktopApplicationRuntime.pipe(
+      Layer.provideMerge(Layer.succeedContext(clerkContext)),
+      Layer.provide(DesktopPreReadyPlatform.layerWaylandOutputWatch),
+    ),
   ),
   Layer.provideMerge(DesktopPreReadyPlatform.layer),
 );

@@ -1,15 +1,12 @@
 import { expect, it } from "@effect/vitest";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  Sub2ApiProbeResult,
-  normalizeSub2ApiUrl,
-} from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { Sub2ApiProbeResult, normalizeSub2ApiUrl } from "@t3tools/contracts/providerUsageLimits";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import {
   mapSettingsSecrets,
   SECRET_REDACTED,

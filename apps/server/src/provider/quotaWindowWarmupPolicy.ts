@@ -1,9 +1,6 @@
-import {
-  isProviderTextGenerationCapable,
-  type ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import { isProviderTextGenerationCapable, type ServerProvider } from "@t3tools/contracts/server";
 import { exhaustedUsageWindow, quotaWindowMatchesModel } from "@t3tools/shared/usageLimits";
 import { quotaIdentity } from "./quotaProtectionPolicy.ts";
 

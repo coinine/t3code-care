@@ -13,13 +13,13 @@ import {
   quotaWindowSummary,
   type QuotaAccount,
 } from "@t3tools/client-runtime/state/quotaProtection";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
-  EnvironmentId,
-  ProviderInstanceId,
   QuotaProtectionPolicy,
   QuotaProtectionWindow,
   ResolveQuotaProtectionInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/quotaProtection";
 import { useGT, useMessages } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { create } from "zustand";

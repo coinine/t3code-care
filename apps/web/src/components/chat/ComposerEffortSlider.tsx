@@ -1,6 +1,7 @@
 import { Slider } from "@base-ui/react/slider";
 import { selectableProviderOptionChoices } from "@t3tools/client-runtime/model-traits";
-import type { ProviderDriverKind, SelectProviderOptionDescriptor } from "@t3tools/contracts";
+import type { SelectProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_VARIANT_CHOICE_ID } from "@t3tools/shared/model";
 import { InfinityIcon } from "lucide-react";
 import { useState } from "react";

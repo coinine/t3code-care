@@ -1,13 +1,13 @@
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   QuotaProtectionPolicy,
-  type ModelSelection,
-  type ProviderInstanceId,
   type QuotaProtectionRequest,
   type ResolveQuotaProtectionInput,
-  type RunId,
-  type ServerProvider,
   type SetQuotaProtectionInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/quotaProtection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { quotaWindowMatchesModel } from "@t3tools/shared/usageLimits";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";

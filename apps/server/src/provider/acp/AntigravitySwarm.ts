@@ -1,7 +1,10 @@
 // oxlint-disable effecttsgo/node-builtin-import -- O_NOFOLLOW and positional reads keep provider files bounded and link-free.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
-import type { OrchestrationV2GetSwarmResult, OrchestrationV2SwarmBoard } from "@t3tools/contracts";
+import type {
+  OrchestrationV2GetSwarmResult,
+  OrchestrationV2SwarmBoard,
+} from "@t3tools/contracts/orchestrationV2";
 import { coordinator, swarmAssignments, swarmMessageHeader } from "@t3tools/shared/swarmMessage";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

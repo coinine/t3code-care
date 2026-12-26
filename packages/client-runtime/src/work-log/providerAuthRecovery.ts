@@ -1,12 +1,12 @@
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
   PROVIDER_SESSION_OPEN_FAILURE_ERROR_CODE,
   PROVIDER_SIGN_IN_REQUIRED_ERROR_CODE,
-  ProviderInstanceId,
   WORKSPACE_MISSING_ERROR_CODE,
   type OrchestrationV2TurnItem,
-  type RunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

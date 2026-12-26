@@ -1,4 +1,5 @@
-import type { RunId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadProjection } from "../../state/entities";

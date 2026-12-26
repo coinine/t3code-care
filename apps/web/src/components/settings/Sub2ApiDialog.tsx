@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   normalizeSub2ApiUrl,
-  type EnvironmentId,
-  type ProviderDriverKind,
   type Sub2ApiProbeResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import { sub2ApiSummary } from "@t3tools/shared/usageLimitsCopy";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";

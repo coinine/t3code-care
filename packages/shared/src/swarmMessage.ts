@@ -1,4 +1,7 @@
-import type { OrchestrationV2Run, OrchestrationV2Subagent } from "@t3tools/contracts";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
 
 export function markCodexSwarmRun(
   runs: readonly OrchestrationV2Run[],

@@ -2,7 +2,7 @@ import type {
   DesktopRuntimeArch,
   DesktopUpdateChannel,
   DesktopUpdateReleaseNote,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import * as Schema from "effect/Schema";
 
 export const DEFAULT_CARE_UPDATE_REPOSITORY = "coinine/t3code-care";

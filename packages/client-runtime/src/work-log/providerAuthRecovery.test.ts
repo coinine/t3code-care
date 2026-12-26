@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as DateTime from "effect/DateTime";
+import { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
   PROVIDER_SESSION_OPEN_FAILURE_ERROR_CODE,
   PROVIDER_SIGN_IN_REQUIRED_ERROR_CODE,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  TurnItemId,
   WORKSPACE_MISSING_ERROR_CODE,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import {
   isProviderSessionAuthRecoveryError,

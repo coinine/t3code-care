@@ -6,11 +6,13 @@ import {
   type ServerProviderUsageWindow,
   type Sub2ApiProbeInput,
   type Sub2ApiProbeResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { readQuotaBody } from "../usage/readQuotaBody.ts";
 
 const numeric = Schema.optional(Schema.NullOr(Schema.Finite));

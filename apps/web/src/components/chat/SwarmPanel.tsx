@@ -6,12 +6,12 @@ import {
   quotaRequestLabel,
 } from "@t3tools/client-runtime/state/quotaProtection";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2SwarmBoard,
-  type RunId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { msg, useGT, useMessages } from "gt-react";
 import {
   ArrowDownIcon,

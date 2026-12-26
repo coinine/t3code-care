@@ -23,6 +23,8 @@ export const ServerProviderUsageWindow = Schema.Struct({
   /** When combining logins, the last refresh may have failed for only this window. */
   unconfirmed: Schema.optional(Schema.Literal(true)),
   resetsAt: Schema.optional(IsoDateTime),
+  /** The account keeps working past this limit, at extra cost. */
+  overageAllowed: Schema.optional(Schema.Boolean),
   windowDurationMins: Schema.optional(NonNegativeInt),
 });
 export type ServerProviderUsageWindow = typeof ServerProviderUsageWindow.Type;

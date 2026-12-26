@@ -1,18 +1,18 @@
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
-  EnvironmentId,
-  ProviderInstanceId,
   QuotaProtectionRequest,
   QuotaProtectionPolicy,
   ResolveQuotaProtectionInput,
-  ThreadId,
   QuotaProtectionState,
   QuotaProtectionWindow,
-  ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/quotaProtection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 import { quotaWindowMatchesModel } from "@t3tools/shared/usageLimits";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { msg, type M } from "gt-i18n";
 import { resolveProviderInstanceDisplayName } from "./providerInstanceDisplay.ts";
 import { runAtomCommand } from "./runtime.ts";

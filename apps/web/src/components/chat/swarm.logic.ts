@@ -1,5 +1,5 @@
 import { coordinator, swarmMessageHeader, swarmAssignments } from "@t3tools/shared/swarmMessage";
-import type { OrchestrationV2SwarmBoard } from "@t3tools/contracts";
+import type { OrchestrationV2SwarmBoard } from "@t3tools/contracts/orchestrationV2";
 
 export type SwarmMember = OrchestrationV2SwarmBoard["members"][number];
 

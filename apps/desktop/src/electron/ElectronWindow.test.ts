@@ -106,4 +106,26 @@ describe("ElectronWindow", () => {
       assert.isTrue(current._tag === "Some" && current.value === ordinary);
     }).pipe(Effect.provide(layerTest)),
   );
+
+  it.effect("raises an already-visible popout window above sibling windows on reveal", () =>
+    Effect.gen(function* () {
+      const electronWindow = yield* ElectronWindow.ElectronWindow;
+      const calls: string[] = [];
+      const popout = {
+        id: 7,
+        isDestroyed: () => false,
+        isMinimized: () => false,
+        isVisible: () => true,
+        restore: () => calls.push("restore"),
+        show: () => calls.push("show"),
+        moveTop: () => calls.push("moveTop"),
+        focus: () => calls.push("focus"),
+      } as unknown as Electron.BrowserWindow;
+
+      yield* electronWindow.reveal(popout);
+
+      assert.deepStrictEqual(calls, ["show", "moveTop", "focus"]);
+      assert.deepStrictEqual(appFocusMock.mock.calls, [[{ steal: true }]]);
+    }).pipe(Effect.provide(layerTestFor("darwin"))),
+  );
 });

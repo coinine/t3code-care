@@ -19161,6 +19161,9 @@
   "83690272e2be1308": "Último mensaje",
   "a5c1aee697204304": "Fecha de creación",
   "a0d235e2e38f9a13": "Manual",
+  "ce7a6614097be1a2": "Desactivado",
+  "1ce5bc126357e2c4": "Icono Git + contador",
+  "4b86d1c4cb5e63af": "Contador compacto (±N)",
   "cf75eca753221a56": "12 horas",
   "c9c17730fd1e34cc": "24 horas",
   "b20f155f055c7bce": "Apilado",
@@ -19215,6 +19218,7 @@
   "6a994710fa6038b8": "Notificaciones en la app",
   "34e6a30e96e3a25c": "Agrupación de proyectos",
   "c1ad7ceaf68ebad5": "Orden de proyectos",
+  "27722f978ebb6536": "Cambios sin confirmar en proyectos",
   "557a6e22489fb58d": "Sección En curso",
   "2cbe9321e5d8acd4": "Resolver automáticamente los hilos inactivos",
   "388f38e8ab00ab3f": "Mantener los hilos con PR",
@@ -19260,6 +19264,8 @@
   "d3fcfd3978110b84": "Restablecer la agrupación de proyectos al valor predeterminado",
   "dc07aa37cbf0c321": "Agrupación de proyectos",
   "2d56fec612cd7754": "Restablecer el orden de proyectos al valor predeterminado",
+  "259d2536d5c98cae": "Restablecer indicador de cambios sin confirmar",
+  "b2c5d6675b8acece": "Desactivado (predeterminado)",
   "a5169b903d6a9126": "Restablecer la sección En curso al valor predeterminado",
   "3ab816eed991790d": "Confirmaciones",
   "4eb6ec087020ac5a": "Restablecer la confirmación al desfijar al valor predeterminado",
@@ -19394,6 +19400,7 @@
   "cbf6a6bbc17e75e1": "Muestra un aviso cuando otro hilo termina, falla o necesita una respuesta o aprobación mientras la app está en primer plano.",
   "83ca942c7163904f": "Combina los repositorios coincidentes de distintos entornos.",
   "609da998ca13521e": "Orden de los proyectos en el selector de la barra lateral y en la paleta de comandos.",
+  "a9418c10b147c179": "Marca discretamente en la barra lateral los proyectos con cambios de Git sin confirmar. Si está desactivado, no se consultan los repositorios.",
   "b4c541137a76b351": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la bandeja de entrada cuando te necesitan. La barra lateral simple (en Experimentos) no tiene sección En curso.",
   "e815f49e5abedcfd": "Pregunta antes de desfijar un hilo de la sección de fijados.",
   "41210f99adeeba78": "Pide un segundo clic en la acción de archivar antes de archivar un hilo.",
@@ -21337,6 +21344,7 @@
   "c545435b9a68df44": "combinar repositorios coincidentes entornos barra lateral",
   "39194bef4bf64ce3": "ocultar mostrar barra lateral pestañas solicitudes de incorporación incidencias uso",
   "097214df6550b5b2": "ordenar proyectos barra lateral manual creados recientes",
+  "aa3b433f26b47d35": "barra lateral proyecto git status porcelain cambios sin confirmar insignia icono contador",
   "f1057208d1899124": "posponer valores predefinidos horas más tarde esta noche mañana la próxima semana recordar",
   "79cc709a153be9b7": "uso cuota límite de uso restablecer reactivar recuperar continuar",
   "97159b8f9c3349a4": "uso cuota límite de uso restablecer recuperar continuar",
@@ -21637,6 +21645,16 @@
   "47b0ec14afc8d78e": ", con errores",
   "d65c42826207b5ea": ", terminado",
   "ed6d7d499e49f776": ", en curso",
+  "8483ca204e3aeb25": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " cambio sin confirmar"],
+        "other": [["count"], " cambios sin confirmar"]
+      }
+    ]
+  ],
   "e2d530b6975f1016": "Descartar aviso de actualización del proveedor",
   "3cef7762c22f5fb1": "Descartar hasta que cambie el estado del proveedor",
   "0d3c18666db35887": ["Acciones del grupo ", ["name"]],

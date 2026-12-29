@@ -1162,7 +1162,13 @@ export const probeCodexUsageLimits = Effect.fn("probeCodexUsageLimits")(function
             ...(baseAuth ? { auth: baseAuth } : {}),
           };
         }
-        const rateLimits = yield* readCodexRateLimits(client, deadlineMs);
+        let rateLimits = yield* readCodexRateLimits(client, deadlineMs);
+        if (
+          "failure" in rateLimits &&
+          DateTime.toEpochMillis(yield* DateTime.now) + 2_000 < deadlineMs
+        ) {
+          rateLimits = yield* readCodexRateLimits(client, deadlineMs);
+        }
         if ("failure" in rateLimits) {
           return {
             usageLimits: makeUnavailableUsageLimits({

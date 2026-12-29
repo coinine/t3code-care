@@ -20,7 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
-import { forkParked } from "../serverActivation.ts";
+import { forkParked, withoutParentSpan } from "../serverActivation.ts";
 import { ProviderRegistry } from "./ProviderRegistry.ts";
 import {
   cycle,
@@ -103,6 +103,7 @@ export const layerTest = (overrides: Partial<Context.Service.Shape<typeof QuotaP
   );
 
 const make = Effect.gen(function* () {
+  const scope = yield* Effect.scope;
   const registry = yield* ProviderRegistry;
   const sql = yield* SqlClient.SqlClient;
   const outbox = yield* EffectOutbox.EffectOutboxV2;
@@ -174,7 +175,10 @@ const make = Effect.gen(function* () {
   const isParked = Effect.fn("QuotaProtection.isParked")(function* (runId: RunId) {
     return (
       (yield* sql`SELECT 1 FROM quota_waits q JOIN orchestration_v2_effect_outbox o USING(effect_id)
-      WHERE q.run_id=${runId} AND o.status='pending'`.pipe(Effect.orDie)).length > 0
+      JOIN orchestration_v2_projection_runs r ON r.run_id=q.run_id
+      WHERE q.run_id=${runId} AND o.status='pending'
+        AND r.status IN ('queued','preparing','starting','running','waiting')`.pipe(Effect.orDie))
+        .length > 0
     );
   });
   const tasks = sql<Task>`
@@ -182,7 +186,7 @@ const make = Effect.gen(function* () {
       json_extract(r.payload_json,'$.modelSelection.model') AS model,q.account_key AS waitingFor,q.effect_id AS effectId, NULL AS assignedTo
     FROM quota_waits q JOIN orchestration_v2_effect_outbox o USING(effect_id)
     JOIN orchestration_v2_projection_runs r ON r.run_id=q.run_id
-    WHERE o.status='pending'
+    WHERE o.status='pending' AND r.status IN ('queued','preparing','starting','running','waiting')
     UNION ALL
     SELECT run_id,thread_id,provider_instance_id,json_extract(payload_json,'$.modelSelection.model'),NULL,NULL,account_key
     FROM orchestration_v2_projection_runs LEFT JOIN quota_run_accounts USING(run_id) WHERE status IN ('running','waiting')
@@ -224,7 +228,10 @@ const make = Effect.gen(function* () {
   const prune = Effect.gen(function* () {
     if (hasWaits)
       yield* sql`DELETE FROM quota_waits WHERE NOT EXISTS (
-      SELECT 1 FROM orchestration_v2_effect_outbox o WHERE o.effect_id=quota_waits.effect_id AND o.status IN ('pending','running'))`;
+      SELECT 1 FROM orchestration_v2_effect_outbox o
+      JOIN orchestration_v2_projection_runs r ON r.run_id=quota_waits.run_id
+      WHERE o.effect_id=quota_waits.effect_id AND o.status IN ('pending','running')
+        AND r.status IN ('queued','preparing','starting','running','waiting'))`;
     if (hasWaits) hasWaits = (yield* sql`SELECT 1 FROM quota_waits LIMIT 1`).length > 0;
     yield* sql`DELETE FROM quota_run_accounts WHERE NOT EXISTS (
       SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.run_id=quota_run_accounts.run_id AND r.status IN ('preparing','starting','running','waiting'))`;
@@ -277,21 +284,25 @@ const make = Effect.gen(function* () {
     if (!provider) return;
     const now = yield* Clock.currentTimeMillis;
     const state = account(provider, now)?.state;
+    const limits = provider.usageLimits;
     if (
       !state?.policy.enabled ||
-      provider.usageLimits?.needsUsageAccess ||
+      limits?.needsUsageAccess ||
       !state.windows.some((w) => {
         const rule = state.policy.windows.find((r) => r.id === w.id);
         const matches = quotaWindowMatchesModel(provider, w, selection.model, state.windows);
         if (!rule?.enabled || matches === false) return false;
         if (matches === undefined || w.remaining === undefined) return true;
-        if (!monitoring || provider.driver !== "antigravity") return false;
-        const limits = provider.usageLimits;
+        if (!monitoring) return false;
         const at =
           limits?.windows.find((item) => item.id === w.id)?.observedAt ?? limits?.checkedAt;
-        return (
-          !!at && now - Date.parse(at) >= (w.remaining <= rule.threshold + 5 ? 60_000 : 120_000)
-        );
+        const refreshAfter =
+          provider.driver === "antigravity"
+            ? w.remaining <= rule.threshold + 5
+              ? 60_000
+              : 120_000
+            : 3 * 60_000;
+        return !!at && now - Date.parse(at) >= refreshAfter;
       })
     )
       return;
@@ -301,7 +312,7 @@ const make = Effect.gen(function* () {
     const work = yield* Effect.cached(
       registry
         .refreshUsageLimits(selection.instanceId, { fresh: true })
-        .pipe(Effect.timeoutOption("12 seconds"), Effect.asVoid),
+        .pipe(Effect.timeoutOption(monitoring ? "20 seconds" : "12 seconds"), Effect.asVoid),
     );
     refreshes.set(state.accountKey, { until: now + 60_000, work });
     yield* work;
@@ -427,7 +438,7 @@ const make = Effect.gen(function* () {
       row.assignedTo ??
       (before ? keyFor(before) : bindings.get(row.instanceId)?.account);
     yield* refreshIfStale(row);
-    return yield* serialized(
+    const parked = yield* serialized(
       Effect.gen(function* () {
         const provider = yield* findProvider(row.instanceId);
         const switched =
@@ -475,6 +486,15 @@ const make = Effect.gen(function* () {
         return true;
       }),
     );
+    if (!parked && final) {
+      yield* refreshIfStale(row, true).pipe(
+        withoutParentSpan,
+        Effect.ignore,
+        Effect.forkIn(scope, { startImmediately: true }),
+        Effect.asVoid,
+      );
+    }
+    return parked;
   });
 
   const decide = Effect.fn("QuotaProtection.decide")(function* (

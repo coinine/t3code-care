@@ -553,6 +553,14 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("sort projects sidebar manual created recent")],
   },
   {
+    id: "project-dirty-indicator",
+    title: msg("Project uncommitted changes"),
+    to: "/settings/general",
+    searchTerms: [
+      msg("sidebar project git status porcelain uncommitted dirty changes badge icon count"),
+    ],
+  },
+  {
     id: "snooze-options",
     title: msg("Snooze options"),
     to: "/settings/threads",

@@ -280,27 +280,33 @@ export function quotaRequestReasons(
     : resolve(request.unknownPool ? QUOTA_COPY.unknown : QUOTA_COPY.changed);
 }
 
+export function quotaRequestDismissalKey(
+  account: Pick<QuotaAccount, "key" | "state">,
+  request: QuotaAccount["requests"][number],
+): string {
+  return JSON.stringify([
+    account.key,
+    account.state.revision,
+    request.instanceId,
+    request.runId,
+    request.phase,
+    request.reasons.length === 0 && !request.unknownPool,
+  ]);
+}
+
 export function createQuotaPanel(
   presentations: Atom.Atom<ReadonlyMap<EnvironmentId, EnvironmentPresentationWithProviders>>,
 ) {
   const accounts = Atom.map(presentations, quotaAccounts);
   const selected = Atom.make<string | null>(null).pipe(Atom.keepAlive);
   const seen = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive);
-  const requestKey = (account: QuotaAccount, request: QuotaProtectionRequest) =>
-    JSON.stringify([
-      account.key,
-      account.state.revision,
-      request.id,
-      request.phase,
-      request.reasons,
-    ]);
   const empty: readonly QuotaAccount[] = [];
   const pending = Atom.make((get) => {
     const dismissed = get(seen);
     return get(accounts).flatMap((account) => {
       if (!account.connected || !account.requests.length) return [];
       const requests = account.requests.filter(
-        (request) => !dismissed.has(requestKey(account, request)),
+        (request) => !dismissed.has(quotaRequestDismissalKey(account, request)),
       );
       return requests.length ? [{ ...account, requests }] : [];
     });
@@ -320,17 +326,14 @@ export function createQuotaPanel(
     (ctx, key: string | null) => {
       ctx.set(selected, key);
       if (key === null) {
-        ctx.set(
-          seen,
-          new Set(
-            ctx
-              .get(accounts)
-              .filter((account) => account.connected)
-              .flatMap((account) =>
-                account.requests.map((request) => requestKey(account, request)),
-              ),
-          ),
-        );
+        const next = new Set(ctx.get(seen));
+        for (const account of ctx.get(accounts)) {
+          if (!account.connected) continue;
+          for (const request of account.requests) {
+            next.add(quotaRequestDismissalKey(account, request));
+          }
+        }
+        ctx.set(seen, next);
       }
     },
   );

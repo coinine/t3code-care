@@ -20639,6 +20639,9 @@
   "83690272e2be1308": "Ostatnia wiadomość użytkownika",
   "a5c1aee697204304": "Utworzono",
   "a0d235e2e38f9a13": "Ręcznie",
+  "ce7a6614097be1a2": "Wyłączone",
+  "1ce5bc126357e2c4": "Ikona Git + liczba",
+  "4b86d1c4cb5e63af": "Kompaktowa liczba (±N)",
   "cf75eca753221a56": "12-godzinny",
   "c9c17730fd1e34cc": "24-godzinny",
   "b20f155f055c7bce": "Pionowo",
@@ -20695,6 +20698,7 @@
   "6a994710fa6038b8": "Powiadomienia w aplikacji",
   "34e6a30e96e3a25c": "Grupowanie projektów",
   "c1ad7ceaf68ebad5": "Kolejność projektów",
+  "27722f978ebb6536": "Niezatwierdzone zmiany projektu",
   "557a6e22489fb58d": "Sekcja robocza",
   "2cbe9321e5d8acd4": "Automatyczne dokańczanie nieaktywnych wątków",
   "388f38e8ab00ab3f": "Zostawiaj wątki z pull requestem",
@@ -20740,6 +20744,8 @@
   "d3fcfd3978110b84": "Zresetuj grupowanie projektów do domyślnego",
   "dc07aa37cbf0c321": "Grupowanie projektów",
   "2d56fec612cd7754": "Zresetuj kolejność projektów do domyślnej",
+  "259d2536d5c98cae": "Przywróć domyślny wskaźnik niezatwierdzonych zmian",
+  "b2c5d6675b8acece": "Wyłączone (domyślnie)",
   "a5169b903d6a9126": "Zresetuj sekcję roboczą do domyślnej",
   "3ab816eed991790d": "Potwierdzenia",
   "4eb6ec087020ac5a": "Zresetuj potwierdzenie odpięcia do domyślnego",
@@ -20874,6 +20880,7 @@
   "cbf6a6bbc17e75e1": "Pokazuj powiadomienie, gdy inny wątek kończy się, kończy się niepowodzeniem lub wymaga danych wejściowych lub zatwierdzenia, gdy ta aplikacja ma fokus.",
   "83ca942c7163904f": "Łącz pasujące repozytoria między środowiskami.",
   "609da998ca13521e": "Kolejność projektów w selektorze projektów na pasku bocznym i palecie poleceń.",
+  "a9418c10b147c179": "Dyskretnie oznacza na pasku bocznym projekty z niezatwierdzonymi zmianami Git. Wyłączenie pomija sprawdzanie repozytoriów.",
   "b4c541137a76b351": "Zwiń wątki robocze i monitorowane do sekcji roboczej. Wracają na górę skrzynki odbiorczej, gdy potrzebują Cię. Nudny pasek boczny w Laboratorium nie ma sekcji roboczej.",
   "e815f49e5abedcfd": "Pytaj przed odpięciem wątku z sekcji przypiętych.",
   "41210f99adeeba78": "Wymagaj drugiego kliknięcia akcji archiwizacji w wierszu, zanim wątek zostanie zarchiwizowany.",
@@ -22890,6 +22897,7 @@
   "c545435b9a68df44": "łącz pasujące repozytoria środowiska panel boczny",
   "39194bef4bf64ce3": "ukryj pokaż pasek boczny karty pull requesty zgłoszenia użycie",
   "097214df6550b5b2": "sortuj projekty panel boczny ręcznie utworzone ostatnie",
+  "aa3b433f26b47d35": "pasek boczny projekt git status porcelain niezatwierdzone zmiany ikona liczba",
   "f1057208d1899124": "uśpij gotowe ustawienia czasy później dziś wieczorem jutro w przyszłym tygodniu przypomnij",
   "79cc709a153be9b7": "użycie limit limit zapytań reset obudź odzyskaj kontynuuj",
   "97159b8f9c3349a4": "użycie limit limit zapytań reset odzyskaj kontynuuj",
@@ -23246,6 +23254,16 @@
   "47b0ec14afc8d78e": ", niepowodzenie",
   "d65c42826207b5ea": ", gotowe",
   "ed6d7d499e49f776": ", pracuje",
+  "8483ca204e3aeb25": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " niezatwierdzona zmiana"],
+        "other": [["count"], " niezatwierdzonych zmian"]
+      }
+    ]
+  ],
   "e2d530b6975f1016": "Ukryj powiadomienie o aktualizacji dostawcy",
   "3cef7762c22f5fb1": "Ukryj do zmiany stanu dostawcy",
   "0d3c18666db35887": ["Działania dla grupy ", ["name"]],

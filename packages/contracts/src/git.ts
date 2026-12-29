@@ -113,6 +113,25 @@ export const VcsStatusInput = Schema.Struct({
 });
 export type VcsStatusInput = typeof VcsStatusInput.Type;
 
+export const VCS_WORKING_TREE_COUNTS_MAX_CWDS = 64;
+
+export const VcsWorkingTreeCountsInput = Schema.Struct({
+  cwds: Schema.Array(NonBlankString).check(Schema.isMaxLength(VCS_WORKING_TREE_COUNTS_MAX_CWDS)),
+});
+export type VcsWorkingTreeCountsInput = typeof VcsWorkingTreeCountsInput.Type;
+
+export const VcsWorkingTreeCountEntry = Schema.Struct({
+  cwd: NonBlankString,
+  isRepo: Schema.Boolean,
+  changedFileCount: NonNegativeInt,
+});
+export type VcsWorkingTreeCountEntry = typeof VcsWorkingTreeCountEntry.Type;
+
+export const VcsWorkingTreeCountsResult = Schema.Struct({
+  entries: Schema.Array(VcsWorkingTreeCountEntry),
+});
+export type VcsWorkingTreeCountsResult = typeof VcsWorkingTreeCountsResult.Type;
+
 export const VcsBranchStatus = Schema.Struct({
   refName: Schema.NullOr(Schema.String),
   /** Absent from older servers, where a removed checkout looks like a detached HEAD. */

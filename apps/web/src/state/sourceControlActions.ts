@@ -32,6 +32,7 @@ import { readEnvironmentScope, useEnvironmentScope } from "./session";
 import { sourceControlEnvironment } from "./sourceControl";
 import { useAtomCommand } from "./use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "./vcs";
+import { notifyWorkingTreeCountsDirty } from "./vcsDirtySignal";
 import { suggestAppAccessForRemote } from "../components/sourceControlAppAccessToast";
 
 export type SourceControlActionKind =
@@ -108,11 +109,16 @@ function useAction<
     }
     const execute = async (): Promise<
       AtomCommandResult<AtomCommandSuccess<R>, AtomCommandFailure<R>>
-    > =>
-      (await input.action(...args)) as AtomCommandResult<
+    > => {
+      const result = (await input.action(...args)) as AtomCommandResult<
         AtomCommandSuccess<R>,
         AtomCommandFailure<R>
       >;
+      if (input.scope.environmentId !== null && input.scope.cwd !== null) {
+        notifyWorkingTreeCountsDirty(input.scope.environmentId, input.scope.cwd);
+      }
+      return result;
+    };
     return input.managedExternally === true
       ? execute()
       : vcsActionManager.track(

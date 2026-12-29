@@ -19052,6 +19052,9 @@
   "83690272e2be1308": "Senaste meddelande",
   "a5c1aee697204304": "Skapad",
   "a0d235e2e38f9a13": "Manuell",
+  "ce7a6614097be1a2": "Av",
+  "1ce5bc126357e2c4": "Git-ikon + antal",
+  "4b86d1c4cb5e63af": "Kompakt antal (±N)",
   "cf75eca753221a56": "12 timmar",
   "c9c17730fd1e34cc": "24 timmar",
   "b20f155f055c7bce": "Staplad",
@@ -19106,6 +19109,7 @@
   "6a994710fa6038b8": "Aviseringar i appen",
   "34e6a30e96e3a25c": "Projektgruppering",
   "c1ad7ceaf68ebad5": "Projektordning",
+  "27722f978ebb6536": "Ocommittade projektändringar",
   "557a6e22489fb58d": "Avsnittet Arbetar",
   "2cbe9321e5d8acd4": "Markera inaktiva trådar som klara automatiskt",
   "388f38e8ab00ab3f": "Behåll trådar med en PR",
@@ -19151,6 +19155,8 @@
   "d3fcfd3978110b84": "Återställ projektgruppering till standard",
   "dc07aa37cbf0c321": "Projektgruppering",
   "2d56fec612cd7754": "Återställ projektordning till standard",
+  "259d2536d5c98cae": "Återställ indikator för ocommittade ändringar",
+  "b2c5d6675b8acece": "Av (standard)",
   "a5169b903d6a9126": "Återställ avsnittet Arbetar till standard",
   "3ab816eed991790d": "Bekräftelser",
   "4eb6ec087020ac5a": "Återställ bekräftelse vid lossning till standard",
@@ -19285,6 +19291,7 @@
   "cbf6a6bbc17e75e1": "Visa ett popup-meddelande när en annan tråd blir klar, misslyckas eller behöver indata eller godkännande medan appen har fokus.",
   "83ca942c7163904f": "Slå ihop matchande repon från olika miljöer.",
   "609da998ca13521e": "Ordningen på projekt i sidofältets projektväljare och kommandopaletten.",
+  "a9418c10b147c179": "Markerar projekt i sidopanelen diskret när det finns ocommittade Git-ändringar. Av hoppar över kontroll av arkiv.",
   "b4c541137a76b351": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i inkorgen när de behöver dig. Det enkla sidofältet i Labs har inget avsnitt Arbetar.",
   "e815f49e5abedcfd": "Fråga innan en tråd lossas från avsnittet för fästa trådar.",
   "41210f99adeeba78": "Kräv ett andra klick på arkiveringsåtgärden innan en tråd arkiveras.",
@@ -21238,6 +21245,7 @@
   "c545435b9a68df44": "kombinera matchande repon miljöer sidofält",
   "39194bef4bf64ce3": "dölj visa sidofält flikar pull requests ärenden användning",
   "097214df6550b5b2": "sortera projekt sidofält manuellt skapade senaste",
+  "aa3b433f26b47d35": "sidopanel projekt git status porcelain ocommittade ändringar ikon antal",
   "f1057208d1899124": "snooza förval tider senare i kväll i morgon nästa vecka påminn snooze",
   "79cc709a153be9b7": "användning kvot hastighetsbegränsning återställning vakna återhämta fortsätt",
   "97159b8f9c3349a4": "användning kvot hastighetsbegränsning återställning återhämta fortsätt",
@@ -21529,6 +21537,16 @@
   "47b0ec14afc8d78e": ", misslyckades",
   "d65c42826207b5ea": ", klar",
   "ed6d7d499e49f776": ", arbetar",
+  "8483ca204e3aeb25": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ocommittad ändring"],
+        "other": [["count"], " ocommittade ändringar"]
+      }
+    ]
+  ],
   "e2d530b6975f1016": "Stäng meddelandet om leverantörsuppdatering",
   "3cef7762c22f5fb1": "Stäng tills leverantörsstatusen ändras",
   "0d3c18666db35887": ["Gruppåtgärder för ", ["name"]],

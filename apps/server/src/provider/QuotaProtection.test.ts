@@ -587,3 +587,100 @@ it.effect("refreshes active Antigravity tasks near the threshold at most once pe
     assert.strictEqual(yield* Ref.get(refreshes), 2);
   }).pipe(Effect.provide(dependencies)),
 );
+
+it.effect("proactively refreshes active Codex tasks before maxAge and prunes settled waits", () =>
+  Effect.gen(function* () {
+    const { provider, siblings, gateLayer, gate, state, seed, outbox, refreshes } = yield* setup;
+    const codex: ServerProvider = {
+      ...initial,
+      driver: ProviderDriverKind.make("codex"),
+      usageLimits: {
+        checkedAt: epoch,
+        windows: [
+          { id: "primary", kind: "session", label: "5h", usedPercent: 10, resetsAt: five },
+          { id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 54, resetsAt: week },
+        ],
+      },
+    };
+    const otherInstance = ProviderInstanceId.make("codex-b");
+    const codexB: ServerProvider = {
+      ...codex,
+      instanceId: otherInstance,
+      auth: { status: "authenticated", email: "account-b@example.test" },
+    };
+    yield* Ref.set(provider, codex);
+    yield* Ref.set(siblings, [codexB]);
+    const codexState = yield* state;
+    assert.isTrue(
+      yield* gate.setPolicy({
+        instanceId,
+        accountKey: codexState.accountKey,
+        revision: codexState.revision,
+        policy: { ...codexState.policy, enabled: true },
+      }),
+    );
+    const sql = yield* SqlClient.SqlClient;
+    yield* seed("running");
+    yield* sql`UPDATE orchestration_v2_projection_runs SET provider='codex', payload_json=json_object('modelSelection',json_object('model','gpt-5.3-codex')) WHERE run_id=${runId}`;
+    yield* TestClock.adjust("2 minutes");
+    yield* gate.monitor;
+    assert.strictEqual(yield* Ref.get(refreshes), 0);
+    yield* TestClock.adjust("1 minute");
+    yield* gate.monitor;
+    assert.strictEqual(yield* Ref.get(refreshes), 1);
+
+    // A run starting near maxAge (4m50s old) is allowed immediately and triggers a background refresh.
+    yield* Ref.set(provider, {
+      ...codex,
+      usageLimits: {
+        checkedAt: "1970-01-01T00:00:00.000Z",
+        windows: [
+          { id: "primary", kind: "session", label: "5h", usedPercent: 10, resetsAt: five },
+          { id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 54, resetsAt: week },
+        ],
+      },
+    });
+    yield* TestClock.adjust("110 seconds");
+    yield* outbox.enqueue([
+      {
+        id: "near-expiry-start",
+        threadId,
+        commandId: CommandId.make("near-expiry-send"),
+        request: { type: "provider-turn.start", runId },
+      },
+    ]);
+    const nearExpiryClaim = Option.getOrThrow(yield* outbox.claimNext({ workerId: "test" }));
+    yield* Effect.gen(function* () {
+      const liveGate = yield* QuotaProtection;
+      assert.isFalse(yield* liveGate.parkIfNeeded(nearExpiryClaim, runId, true));
+      assert.strictEqual(yield* Ref.get(refreshes), 2);
+    }).pipe(Effect.provide(Layer.fresh(gateLayer)));
+
+    // Parking account A never leaks requests onto or blocks healthy account B.
+    yield* Ref.set(provider, {
+      ...codex,
+      usageLimits: {
+        checkedAt: "1970-01-01T00:04:50.000Z",
+        windows: [
+          { id: "primary", kind: "session", label: "5h", usedPercent: 10, resetsAt: five },
+          { id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 80, resetsAt: week },
+        ],
+      },
+    });
+    assert.isTrue(yield* gate.parkIfNeeded(nearExpiryClaim, runId));
+    assert.isTrue(yield* gate.isParked(runId));
+    const providersAfterPark = yield* gate.getProviders;
+    assert.strictEqual(providersAfterPark[0]?.quotaProtection?.requests.length, 1);
+    assert.deepStrictEqual(providersAfterPark[1]?.quotaProtection?.requests, []);
+    assert.isTrue(
+      yield* gate.allowAuxiliary({ instanceId: otherInstance, model: "gpt-5.3-codex" }),
+    );
+
+    // A terminal run is never reported as parked and its wait row is pruned.
+    yield* sql`UPDATE orchestration_v2_projection_runs SET status='interrupted' WHERE run_id=${runId}`;
+    assert.isFalse(yield* gate.isParked(runId));
+    yield* gate.reconcile;
+    assert.deepStrictEqual((yield* state).requests, []);
+    assert.deepStrictEqual(yield* sql`SELECT * FROM quota_waits`, []);
+  }).pipe(Effect.provide(dependencies)),
+);

@@ -19223,6 +19223,9 @@
   "83690272e2be1308": "Letzte eigene Nachricht",
   "a5c1aee697204304": "Erstellungsdatum",
   "a0d235e2e38f9a13": "Manuell",
+  "ce7a6614097be1a2": "Aus",
+  "1ce5bc126357e2c4": "Git-Symbol + Anzahl",
+  "4b86d1c4cb5e63af": "Kompakte Anzahl (±N)",
   "cf75eca753221a56": "12-Stunden-Format",
   "c9c17730fd1e34cc": "24-Stunden-Format",
   "b20f155f055c7bce": "Untereinander",
@@ -19277,6 +19280,7 @@
   "6a994710fa6038b8": "In-App-Benachrichtigungen",
   "34e6a30e96e3a25c": "Projektgruppierung",
   "c1ad7ceaf68ebad5": "Projektreihenfolge",
+  "27722f978ebb6536": "Nicht committete Projektänderungen",
   "557a6e22489fb58d": "Bereich „In Arbeit“",
   "2cbe9321e5d8acd4": "Inaktive Threads automatisch erledigen",
   "388f38e8ab00ab3f": "Threads mit PR behalten",
@@ -19322,6 +19326,8 @@
   "d3fcfd3978110b84": "Projektgruppierung auf Standard zurücksetzen",
   "dc07aa37cbf0c321": "Projektgruppierung",
   "2d56fec612cd7754": "Projektreihenfolge auf Standard zurücksetzen",
+  "259d2536d5c98cae": "Anzeige nicht committeter Projektänderungen zurücksetzen",
+  "b2c5d6675b8acece": "Aus (Standard)",
   "a5169b903d6a9126": "Bereich „In Arbeit“ auf Standard zurücksetzen",
   "3ab816eed991790d": "Bestätigungen",
   "4eb6ec087020ac5a": "Bestätigung beim Loslösen auf Standard zurücksetzen",
@@ -19456,6 +19462,7 @@
   "cbf6a6bbc17e75e1": "Einen Hinweis anzeigen, wenn ein anderer Thread fertig ist, fehlschlägt oder auf Eingabe oder Genehmigung wartet, während die App aktiv ist.",
   "83ca942c7163904f": "Gleiche Repositorys aus verschiedenen Umgebungen zusammenfassen.",
   "609da998ca13521e": "Reihenfolge der Projekte in der Projektauswahl der Seitenleiste und in der Befehlspalette.",
+  "a9418c10b147c179": "Markiert Projekte in der Seitenleiste dezent, wenn nicht committete Git-Änderungen vorliegen. Bei Aus werden Repositories nicht geprüft.",
   "b4c541137a76b351": "Laufende und überwachende Threads im Bereich „In Arbeit“ bündeln. Sie rücken im Posteingang wieder nach oben, sobald sie dich brauchen. Die schlichte Seitenleiste unter Labs hat keinen Bereich „In Arbeit“.",
   "e815f49e5abedcfd": "Vor dem Loslösen eines Threads aus dem Bereich „Angeheftet“ nachfragen.",
   "41210f99adeeba78": "Einen zweiten Klick auf die Archivieren-Aktion verlangen, bevor ein Thread archiviert wird.",
@@ -21422,6 +21429,7 @@
   "c545435b9a68df44": "gleiche repositorys zusammenfassen umgebungen seitenleiste",
   "39194bef4bf64ce3": "ausblenden anzeigen Seitenleiste Tabs Pull Requests Issues Nutzung",
   "097214df6550b5b2": "projekte sortieren seitenleiste manuell erstellt zuletzt",
+  "aa3b433f26b47d35": "seitenleiste projekt git status porcelain uncommittet änderungen badge symbol anzahl",
   "f1057208d1899124": "zurückstellen vorlagen zeiten später heute abend morgen nächste woche erinnern",
   "79cc709a153be9b7": "nutzung kontingent rate limit zurücksetzen aufwecken wiederherstellen fortsetzen",
   "97159b8f9c3349a4": "nutzung kontingent rate limit zurücksetzen wiederherstellen fortsetzen",
@@ -21722,6 +21730,16 @@
   "47b0ec14afc8d78e": ", fehlgeschlagen",
   "d65c42826207b5ea": ", fertig",
   "ed6d7d499e49f776": ", arbeitet",
+  "8483ca204e3aeb25": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nicht committete Änderung"],
+        "other": [["count"], " nicht committete Änderungen"]
+      }
+    ]
+  ],
   "e2d530b6975f1016": "Hinweis zum Anbieter-Update schließen",
   "3cef7762c22f5fb1": "Ausblenden, bis sich der Anbieterstatus ändert",
   "0d3c18666db35887": ["Gruppenaktionen für ", ["name"]],

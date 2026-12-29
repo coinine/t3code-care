@@ -19192,6 +19192,9 @@
   "83690272e2be1308": "Última mensagem do usuário",
   "a5c1aee697204304": "Data de criação",
   "a0d235e2e38f9a13": "Manual",
+  "ce7a6614097be1a2": "Desativado",
+  "1ce5bc126357e2c4": "Ícone Git + contagem",
+  "4b86d1c4cb5e63af": "Contagem compacta (±N)",
   "cf75eca753221a56": "12 horas",
   "c9c17730fd1e34cc": "24 horas",
   "b20f155f055c7bce": "Empilhado",
@@ -19246,6 +19249,7 @@
   "6a994710fa6038b8": "Notificações no app",
   "34e6a30e96e3a25c": "Agrupamento de projetos",
   "c1ad7ceaf68ebad5": "Ordem dos projetos",
+  "27722f978ebb6536": "Alterações não confirmadas do projeto",
   "557a6e22489fb58d": "Seção Trabalhando",
   "2cbe9321e5d8acd4": "Concluir automaticamente threads inativas",
   "388f38e8ab00ab3f": "Manter threads com PR",
@@ -19291,6 +19295,8 @@
   "d3fcfd3978110b84": "Redefinir o agrupamento de projetos para o padrão",
   "dc07aa37cbf0c321": "Agrupamento de projetos",
   "2d56fec612cd7754": "Redefinir a ordem dos projetos para o padrão",
+  "259d2536d5c98cae": "Redefinir indicador de alterações não confirmadas",
+  "b2c5d6675b8acece": "Desativado (padrão)",
   "a5169b903d6a9126": "Redefinir a seção Trabalhando para o padrão",
   "3ab816eed991790d": "Confirmações",
   "4eb6ec087020ac5a": "Redefinir a confirmação ao desafixar para o padrão",
@@ -19425,6 +19431,7 @@
   "cbf6a6bbc17e75e1": "Mostra um aviso quando outra thread termina, falha ou precisa de uma resposta ou aprovação enquanto o app está em foco.",
   "83ca942c7163904f": "Combina repositórios correspondentes entre ambientes.",
   "609da998ca13521e": "Ordem dos projetos no seletor da barra lateral e na paleta de comandos.",
+  "a9418c10b147c179": "Marca discretamente na barra lateral os projetos com alterações Git não confirmadas. Desativado evita verificar repositórios.",
   "b4c541137a76b351": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da caixa de entrada quando precisam de você. A barra lateral sem graça do Labs não tem seção Trabalhando.",
   "e815f49e5abedcfd": "Pergunta antes de desafixar uma thread da seção de fixadas.",
   "41210f99adeeba78": "Exige um segundo clique para confirmar antes de arquivar uma thread.",
@@ -21376,6 +21383,7 @@
   "c545435b9a68df44": "combinar repositórios correspondentes ambientes barra lateral",
   "39194bef4bf64ce3": "ocultar mostrar barra lateral abas pull requests issues uso",
   "097214df6550b5b2": "ordenar projetos barra lateral manual criação recentes",
+  "aa3b433f26b47d35": "barra lateral projeto git status porcelain alterações não confirmadas ícone contagem",
   "f1057208d1899124": "adiar predefinições horários mais tarde hoje à noite amanhã próxima semana lembrar",
   "79cc709a153be9b7": "uso cota limite de taxa redefinir despertar recuperar continuar",
   "97159b8f9c3349a4": "uso cota limite de taxa redefinir recuperar continuar",
@@ -21666,6 +21674,16 @@
   "47b0ec14afc8d78e": ", falhou",
   "d65c42826207b5ea": ", pronto",
   "ed6d7d499e49f776": ", trabalhando",
+  "8483ca204e3aeb25": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " alteração não confirmada"],
+        "other": [["count"], " alterações não confirmadas"]
+      }
+    ]
+  ],
   "e2d530b6975f1016": "Dispensar aviso de atualização do provedor",
   "3cef7762c22f5fb1": "Dispensar até o status do provedor mudar",
   "0d3c18666db35887": ["Ações do grupo ", ["name"]],

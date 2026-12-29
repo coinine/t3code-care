@@ -4939,6 +4939,7 @@ const layerWsRpc = (
                     : result,
                 ),
               ),
+          [WS_METHODS.vcsWorkingTreeCounts]: (input) => gitWorkflow.workingTreeCounts(input),
           [WS_METHODS.vcsPull]: (input) =>
             gitWorkflow.pullCurrentBranch(input.cwd).pipe(
               Effect.matchCauseEffect({

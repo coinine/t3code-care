@@ -46,6 +46,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+import { revealSettingsPopout } from "../../settingsPopoutStore";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarAccountsQuotaPopover } from "./SidebarAccountsQuotaPopover";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
@@ -275,6 +276,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
+    if (revealSettingsPopout()) return;
     void navigate({ to: "/settings" });
   };
 

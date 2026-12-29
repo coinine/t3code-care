@@ -1,6 +1,6 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { Outlet, createFileRoute, useLocation, useRouter } from "@tanstack/react-router";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ExternalLinkIcon, Minimize2Icon, RotateCcwIcon, XIcon } from "lucide-react";
@@ -13,6 +13,7 @@ import { OwnerWindowContext } from "../lib/ownerWindow";
 import {
   closeSettingsPopout,
   openSettingsPopout,
+  revealSettingsPopout,
   settingsPopoutSupported,
   useSettingsPopout,
   useSettingsPopoutOpening,
@@ -172,6 +173,7 @@ function SettingsContentLayout() {
   const [docked, setDocked] = useState(!settingsPopoutSupported);
   const contentArea = workspaceAreaProps("settings", 1, gt`Settings content`);
   const navPathname = useLocation({ select: (location) => location.pathname });
+  const locationHref = useLocation({ select: (location) => location.href });
   const pathname = useRenderedSettingsPathname();
   const { search, environment } = useSettingsScope();
   const contentScopeKey =
@@ -208,6 +210,15 @@ function SettingsContentLayout() {
       closeSettingsPopout();
     };
   }, []);
+
+  const lastLocationHrefRef = useRef(locationHref);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- brings an already-open Settings popout above the main window when main-window navigation targets a settings route
+  useEffect(() => {
+    if (lastLocationHrefRef.current === locationHref) return;
+    lastLocationHrefRef.current = locationHref;
+    if (!popout || popout.window.document.hasFocus()) return;
+    revealSettingsPopout();
+  }, [popout, locationHref]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the separate Settings window on Escape when no nested popup or capture field owns the key
   useEffect(() => {

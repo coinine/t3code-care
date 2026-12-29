@@ -394,6 +394,10 @@ export function createVcsEnvironmentAtoms<R, E>(
       label: "environment-data:vcs:read-refs",
       tag: WS_METHODS.vcsListRefs,
     }),
+    workingTreeCounts: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:working-tree-counts",
+      tag: WS_METHODS.vcsWorkingTreeCounts,
+    }),
     branch: createEnvironmentSubscriptionAtomFamily(runtime, {
       label: "environment-data:vcs:branch",
       idleTtlMs: VCS_STATUS_IDLE_TTL_MS,

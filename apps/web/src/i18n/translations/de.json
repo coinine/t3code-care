@@ -13666,5 +13666,14 @@
   "ffe2543835965fb9": [["provider"], " wird aktualisiert…"],
   "fff08167428f5fd4": [["term", "select", { "cr": "Diese Änderungsanfrage erklären", "mr": "Diesen MR erklären", "other": "Diesen PR erklären" }]],
   "fff4e0dabbb7668d": "Neuer Thread in Gruppe",
-  "fffe0c4762768026": "Alle zurücksetzen"
+  "fffe0c4762768026": "Alle zurücksetzen",
+  "ce7a6614097be1a2": "Aus",
+  "1ce5bc126357e2c4": "Git-Symbol + Anzahl",
+  "4b86d1c4cb5e63af": "Kompakte Anzahl (±N)",
+  "27722f978ebb6536": "Nicht committete Projektänderungen",
+  "259d2536d5c98cae": "Anzeige nicht committeter Projektänderungen zurücksetzen",
+  "b2c5d6675b8acece": "Aus (Standard)",
+  "a9418c10b147c179": "Markiert Projekte in der Seitenleiste dezent, wenn nicht committete Git-Änderungen vorliegen. Bei Aus werden Repositories nicht geprüft.",
+  "aa3b433f26b47d35": "seitenleiste projekt git status porcelain uncommittet änderungen badge symbol anzahl",
+  "8483ca204e3aeb25": [["count", "plural", { "one": [["count"], " nicht committete Änderung"], "other": [["count"], " nicht committete Änderungen"] }]]
 }

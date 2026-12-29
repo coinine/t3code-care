@@ -13471,5 +13471,14 @@
   "ffe2543835965fb9": ["Mise à jour de ", ["provider"], "…"],
   "fff08167428f5fd4": ["Expliquer cette ", ["term", "select", { "cr": "demande de modification", "mr": "MR", "other": "PR" }]],
   "fff4e0dabbb7668d": "Nouveau fil dans le groupe",
-  "fffe0c4762768026": "Tout réinitialiser"
+  "fffe0c4762768026": "Tout réinitialiser",
+  "ce7a6614097be1a2": "Désactivé",
+  "1ce5bc126357e2c4": "Icône Git + compteur",
+  "4b86d1c4cb5e63af": "Compteur compact (±N)",
+  "27722f978ebb6536": "Modifications non validées des projets",
+  "259d2536d5c98cae": "Réinitialiser l’indicateur de modifications non validées",
+  "b2c5d6675b8acece": "Désactivé (par défaut)",
+  "a9418c10b147c179": "Signale discrètement dans la barre latérale les projets ayant des modifications Git non validées. Désactivé évite d’interroger les dépôts.",
+  "aa3b433f26b47d35": "barre latérale projet git status porcelain modifications non validées badge icône compteur",
+  "8483ca204e3aeb25": [["count", "plural", { "one": [["count"], " modification non validée"], "other": [["count"], " modifications non validées"] }]]
 }

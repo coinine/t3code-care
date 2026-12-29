@@ -40,7 +40,13 @@ export function useSettingsPopoutActive(): boolean {
 export function revealSettingsPopout(): boolean {
   const existing = useSettingsPopoutStore.getState().popout;
   if (!existing) return false;
+  if (existing.window.closed) {
+    useSettingsPopoutStore.setState({ popout: null });
+    existing.stopMirroringStyles();
+    return false;
+  }
   void window.desktopBridge?.revealThreadPopout(existing.name);
+  existing.window.focus();
   return true;
 }
 

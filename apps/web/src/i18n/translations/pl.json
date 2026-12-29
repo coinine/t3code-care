@@ -14226,5 +14226,14 @@
   "ffe2543835965fb9": ["Aktualizowanie ", ["provider"], "…"],
   "fff08167428f5fd4": ["Wyjaśnij ten ", ["term", "select", { "cr": "change request", "mr": "MR", "other": "PR" }]],
   "fff4e0dabbb7668d": "Nowy wątek w grupie",
-  "fffe0c4762768026": "Zresetuj wszystkie"
+  "fffe0c4762768026": "Zresetuj wszystkie",
+  "ce7a6614097be1a2": "Wyłączone",
+  "1ce5bc126357e2c4": "Ikona Git + liczba",
+  "4b86d1c4cb5e63af": "Kompaktowa liczba (±N)",
+  "27722f978ebb6536": "Niezatwierdzone zmiany projektu",
+  "259d2536d5c98cae": "Przywróć domyślny wskaźnik niezatwierdzonych zmian",
+  "b2c5d6675b8acece": "Wyłączone (domyślnie)",
+  "a9418c10b147c179": "Dyskretnie oznacza na pasku bocznym projekty z niezatwierdzonymi zmianami Git. Wyłączenie pomija sprawdzanie repozytoriów.",
+  "aa3b433f26b47d35": "pasek boczny projekt git status porcelain niezatwierdzone zmiany ikona liczba",
+  "8483ca204e3aeb25": [["count", "plural", { "one": [["count"], " niezatwierdzona zmiana"], "other": [["count"], " niezatwierdzonych zmian"] }]]
 }

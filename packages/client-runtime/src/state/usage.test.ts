@@ -360,4 +360,67 @@ describe("quota protection", () => {
     registry.set(panel, warn!.key);
     expect(registry.get(panel)[0]?.requests).toHaveLength(2);
   });
+
+  it("keeps dismissed requests hidden when quota freshness toggles request id and reasons", () => {
+    const registry = AtomRegistry.make();
+    registries.push(registry);
+    const local = EnvironmentId.make("local");
+    const presentations = Atom.make(new Map([[local, host(provider("a"))]]));
+    const { panel } = createQuotaPanel(presentations);
+    registry.mount(panel);
+    expect(registry.get(panel)).toHaveLength(1);
+
+    registry.set(panel, null);
+    expect(registry.get(panel)).toEqual([]);
+
+    const staleRefresh = provider("a", {
+      ...protection,
+      requests: protection.requests.map((request) => ({
+        ...request,
+        id: "first-stale",
+        reasons: ["gemini-5h", "gemini-weekly", "3p-5h"],
+      })),
+    });
+    registry.set(presentations, new Map([[local, host(staleRefresh)]]));
+    expect(registry.get(panel)).toEqual([]);
+
+    registry.set(presentations, new Map([[local, host(provider("a"))]]));
+    expect(registry.get(panel)).toEqual([]);
+
+    // Dismissing a second account preserves the first account's dismissal across updates.
+    const accountB = provider("b", {
+      ...protection,
+      accountKey: "account-b",
+      requests: protection.requests.map((request) => ({
+        ...request,
+        id: "b-first",
+        runId: RunId.make("b-run"),
+      })),
+    });
+    registry.set(presentations, new Map([[local, host(staleRefresh, accountB)]]));
+    expect(registry.get(panel).map((account) => account.state.accountKey)).toEqual(["account-b"]);
+    registry.set(panel, null);
+    expect(registry.get(panel)).toEqual([]);
+    registry.set(presentations, new Map([[local, host(provider("a"), accountB)]]));
+    expect(registry.get(panel)).toEqual([]);
+
+    // A new run or policy revision still surfaces the prompt.
+    const newRun = provider("a", {
+      ...protection,
+      requests: protection.requests.map((request) => ({
+        ...request,
+        id: "second-run",
+        runId: RunId.make("second"),
+      })),
+    });
+    registry.set(presentations, new Map([[local, host(newRun)]]));
+    expect(registry.get(panel)[0]?.requests.map((request) => request.runId)).toEqual(["second"]);
+
+    const bumpedRevision = provider("a", {
+      ...protection,
+      revision: protection.revision + 1,
+    });
+    registry.set(presentations, new Map([[local, host(bumpedRevision)]]));
+    expect(registry.get(panel)[0]?.state.revision).toBe(protection.revision + 1);
+  });
 });

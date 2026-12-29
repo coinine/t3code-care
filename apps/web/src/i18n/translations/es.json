@@ -13412,5 +13412,14 @@
   "ffe2543835965fb9": ["Actualizando ", ["provider"], "…"],
   "fff08167428f5fd4": ["Explicar esta ", ["term", "select", { "cr": "solicitud de cambios", "mr": "MR", "other": "PR" }]],
   "fff4e0dabbb7668d": "Nuevo hilo en el grupo",
-  "fffe0c4762768026": "Restablecer todo"
+  "fffe0c4762768026": "Restablecer todo",
+  "ce7a6614097be1a2": "Desactivado",
+  "1ce5bc126357e2c4": "Icono Git + contador",
+  "4b86d1c4cb5e63af": "Contador compacto (±N)",
+  "27722f978ebb6536": "Cambios sin confirmar en proyectos",
+  "259d2536d5c98cae": "Restablecer indicador de cambios sin confirmar",
+  "b2c5d6675b8acece": "Desactivado (predeterminado)",
+  "a9418c10b147c179": "Marca discretamente en la barra lateral los proyectos con cambios de Git sin confirmar. Si está desactivado, no se consultan los repositorios.",
+  "aa3b433f26b47d35": "barra lateral proyecto git status porcelain cambios sin confirmar insignia icono contador",
+  "8483ca204e3aeb25": [["count", "plural", { "one": [["count"], " cambio sin confirmar"], "other": [["count"], " cambios sin confirmar"] }]]
 }

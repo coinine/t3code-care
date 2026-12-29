@@ -13372,5 +13372,14 @@
   "ffe2543835965fb9": ["Atualizando ", ["provider"], "…"],
   "fff08167428f5fd4": ["Explicar ", ["term", "select", { "cr": "esta solicitação de alteração", "mr": "este MR", "other": "este PR" }]],
   "fff4e0dabbb7668d": "Nova thread no grupo",
-  "fffe0c4762768026": "Redefinir tudo"
+  "fffe0c4762768026": "Redefinir tudo",
+  "ce7a6614097be1a2": "Desativado",
+  "1ce5bc126357e2c4": "Ícone Git + contagem",
+  "4b86d1c4cb5e63af": "Contagem compacta (±N)",
+  "27722f978ebb6536": "Alterações não confirmadas do projeto",
+  "259d2536d5c98cae": "Redefinir indicador de alterações não confirmadas",
+  "b2c5d6675b8acece": "Desativado (padrão)",
+  "a9418c10b147c179": "Marca discretamente na barra lateral os projetos com alterações Git não confirmadas. Desativado evita verificar repositórios.",
+  "aa3b433f26b47d35": "barra lateral projeto git status porcelain alterações não confirmadas ícone contagem",
+  "8483ca204e3aeb25": [["count", "plural", { "one": [["count"], " alteração não confirmada"], "other": [["count"], " alterações não confirmadas"] }]]
 }

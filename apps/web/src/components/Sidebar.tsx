@@ -148,6 +148,11 @@ import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useProjectFolderDrag } from "./sidebar/useProjectFolderDrag";
 import { useRememberProjectOrder, useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
+import {
+  checkoutCountKey,
+  resolveProjectGroupDirtyCount,
+  useSidebarProjectDirtyCounts,
+} from "../hooks/useSidebarProjectDirtyCounts";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
@@ -175,10 +180,18 @@ import { usePagePanelRef } from "../state/pagePanel";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
+import { shellEnvironment } from "../state/shell";
 import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
+import { useAtomCommand } from "../state/use-atom-command";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
+import { remoteOpenResolutionAtom } from "../remoteOpen";
+import { revealSettingsPopout } from "../settingsPopoutStore";
+import {
+  revealInFileExplorerLabelForKind,
+  revealInFileExplorerLabelForOs,
+} from "./preview/fileExplorerLabel";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -420,6 +433,7 @@ function SidebarSortableContext({
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+const EMPTY_WORKING_CHECKOUT_KEYS: ReadonlySet<string> = new Set();
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
 const REVEAL_ROW_CLASS_NAME =
@@ -1144,6 +1158,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );
+  const projectDirtyIndicator = useClientSettings(
+    (settings) => settings.sidebarProjectDirtyIndicator,
+  );
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
@@ -1420,6 +1437,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
 
+  const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const openProjectSettings = useStableCallback(
     (projectGroup: SidebarProjectSnapshot, projectRef?: ScopedProjectRef) => {
       if (isMobile) {
@@ -1436,6 +1454,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         },
       });
+      revealSettingsPopout();
     },
   );
   const projectActions = useProjectPin();
@@ -1465,12 +1484,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) => {
       const api = readLocalApi();
       if (!api) return;
+      const serverConfig = appAtomRegistry
+        .get(environmentPresentations.serverConfigsAtom)
+        .get(group.environmentId);
+      const remoteOpen = appAtomRegistry.get(remoteOpenResolutionAtom(group.environmentId));
+      const canRevealInFileManager =
+        Boolean(group.workspaceRoot) &&
+        remoteOpen.isResolved &&
+        remoteOpen.state.mode === "local-exec" &&
+        readEnvironmentScope(group.environmentId, AuthOrchestrationOperateScope) &&
+        serverConfig?.shellRevealInFileManager === true &&
+        serverConfig.availableEditors.includes("file-manager");
+      const revealInFileManagerLabel = canRevealInFileManager
+        ? serverConfig.shellRevealInFileManagerKind === undefined
+          ? revealInFileExplorerLabelForOs(serverConfig.environment.platform.os, messages)
+          : revealInFileExplorerLabelForKind(serverConfig.shellRevealInFileManagerKind, messages)
+        : null;
       void (async () => {
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
               { id: "new-thread", label: gt`New thread` },
               { id: "copy-path", label: gt`Copy path` },
+              ...(revealInFileManagerLabel !== null
+                ? [
+                    {
+                      id: "reveal-in-file-manager",
+                      label: revealInFileManagerLabel,
+                      icon: "folder",
+                    },
+                  ]
+                : []),
               ...(canRenameProjectGroup(group)
                 ? [{ id: "rename-project", label: gt`Rename project` }]
                 : []),
@@ -1494,6 +1538,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "copy-path":
             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
+            return;
+          case "reveal-in-file-manager":
+            void openInEditor({
+              environmentId: group.environmentId,
+              input: {
+                cwd: group.workspaceRoot,
+                editor: "file-manager",
+                reveal: true,
+              },
+            }).then((result) => {
+              if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+                const error = squashAtomCommandFailure(result);
+                toastManager.add({
+                  type: "error",
+                  title: gt`Failed to reveal project folder`,
+                  description:
+                    error instanceof Error
+                      ? (thrownErrorMessage(error, messages) ?? error.message)
+                      : undefined,
+                });
+              }
+            });
             return;
           case "pin":
           case "unpin":
@@ -1584,6 +1650,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       editingProject === null &&
       dragState === null,
   );
+  const workingCheckoutKeys =
+    projectDirtyIndicator === "off" || projectFolders === null || projectFolders.length === 0
+      ? EMPTY_WORKING_CHECKOUT_KEYS
+      : (() => {
+          const keys = new Set<string>();
+          for (const thread of listedThreads) {
+            if (!isThreadWorking(thread)) continue;
+            const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
+            if (!project || project.archivedAt || project.isScratch) continue;
+            const cwd = project.workspaceRoot.trim();
+            if (cwd.length > 0) {
+              keys.add(checkoutCountKey(project.environmentId, cwd));
+            }
+          }
+          return keys;
+        })();
+  const projectDirtyCounts = useSidebarProjectDirtyCounts({
+    mode: projectDirtyIndicator,
+    groups: projectFolders ? projectFolders.map((folder) => folder.group) : null,
+    connectedEnvironmentIds,
+    workingCheckoutKeys,
+  });
 
   const setThreadGroups = useSetThreadGroups();
   const {
@@ -4485,6 +4573,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 dropCandidate={dropCandidate}
                                 collapsed={folder.collapsed}
                                 hiddenThreads={folder.hiddenThreads}
+                                dirtyIndicatorMode={projectDirtyIndicator}
+                                dirtyFileCount={
+                                  projectDirtyIndicator === "off"
+                                    ? 0
+                                    : resolveProjectGroupDirtyCount(
+                                        folder.group,
+                                        projectDirtyCounts,
+                                      )
+                                }
                                 moving={movingProject === folder.group.projectKey}
                                 projectActions={projectActions}
                                 onDragPress={startProjectDrag}

@@ -27,17 +27,54 @@ import {
   type VcsStatusLocalResult,
   type VcsStatusRemoteResult,
   type VcsStatusResult,
+  type VcsWorkingTreeCountEntry,
+  type VcsWorkingTreeCountsInput,
+  type VcsWorkingTreeCountsResult,
 } from "@t3tools/contracts/git";
 import type { VcsError } from "@t3tools/contracts/vcs";
 
 import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { withGitActionLease, withGitCheckoutLease } from "../workspace/workspaceLease.ts";
 
 export interface GitWorkflowCheckoutOptions {
   /** Runs inside the checkout lease before changing HEAD. */
   readonly beforeCheckout?: Effect.Effect<void, GitCommandError>;
+}
+
+/**
+ * Counts uncommitted entries in `git status --porcelain=v1 -z` output.
+ * Rename (`R`) and copy (`C`) records emit two NUL-terminated fields (`XY to\0from\0`).
+ */
+export function countPorcelainV1ZEntries(stdout: string, truncated = false): number {
+  if (stdout.length === 0) return 0;
+  let count = 0;
+  let index = 0;
+  while (index < stdout.length) {
+    const end = stdout.indexOf("\0", index);
+    if (end === -1) {
+      if (!truncated && stdout.length - index >= 3) {
+        count += 1;
+      }
+      break;
+    }
+    if (end - index >= 3) {
+      const x = stdout[index];
+      const y = stdout[index + 1];
+      count += 1;
+      const isRenameOrCopy = x === "R" || x === "C" || y === "R" || y === "C";
+      index = end + 1;
+      if (isRenameOrCopy && index < stdout.length) {
+        const origEnd = stdout.indexOf("\0", index);
+        index = origEnd === -1 ? stdout.length : origEnd + 1;
+      }
+    } else {
+      index = end + 1;
+    }
+  }
+  return count;
 }
 
 export class GitWorkflowService extends Context.Service<
@@ -81,6 +118,9 @@ export class GitWorkflowService extends Context.Service<
     readonly invalidateStatus: (cwd: string) => Effect.Effect<void, never>;
     /** The checkout's own HEAD file, inside a linked worktree's admin directory when there is one. */
     readonly headPath: (cwd: string) => Effect.Effect<string | null, never>;
+    readonly workingTreeCounts: (
+      input: VcsWorkingTreeCountsInput,
+    ) => Effect.Effect<VcsWorkingTreeCountsResult, never>;
     readonly pullCurrentBranch: (cwd: string) => Effect.Effect<VcsPullResult, GitCommandError>;
     readonly autoPullDefaultBranch: (
       cwd: string,
@@ -340,6 +380,41 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
     (input: Input) =>
       ensureGit(operation, input.cwd).pipe(Effect.andThen(run(input)));
 
+  const readWorkingTreeCount = Effect.fn("GitWorkflowService.readWorkingTreeCount")(function* (
+    cwd: string,
+  ) {
+    if (!(yield* fileSystem.exists(cwd).pipe(Effect.orElseSucceed(() => false)))) {
+      return { cwd, isRepo: false, changedFileCount: 0 } satisfies VcsWorkingTreeCountEntry;
+    }
+    const result = yield* git
+      .execute({
+        operation: "GitWorkflowService.workingTreeCounts",
+        cwd,
+        args: [
+          ...VcsProcess.WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
+          "status",
+          "--porcelain=v1",
+          "-z",
+          "--untracked-files=normal",
+        ],
+        env: { GIT_OPTIONAL_LOCKS: "0" },
+        allowNonZeroExit: true,
+        timeoutMs: 10_000,
+        maxOutputBytes: 256_000,
+        appendTruncationMarker: true,
+        stopAtOutputLimit: true,
+      })
+      .pipe(Effect.orElseSucceed(() => null));
+    if (result === null || result.exitCode !== 0) {
+      return { cwd, isRepo: false, changedFileCount: 0 } satisfies VcsWorkingTreeCountEntry;
+    }
+    return {
+      cwd,
+      isRepo: true,
+      changedFileCount: countPorcelainV1ZEntries(result.stdout, result.stdoutTruncated),
+    } satisfies VcsWorkingTreeCountEntry;
+  });
+
   return GitWorkflowService.of({
     repositoryRoot: Effect.fn("GitWorkflowService.repositoryRoot")(function (cwd) {
       return registry.detect({ cwd }).pipe(
@@ -468,6 +543,22 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
           Effect.map((result) => (result.exitCode === 0 ? result.stdout.trim() || null : null)),
           Effect.orElseSucceed(() => null),
         );
+    }),
+    workingTreeCounts: Effect.fn("GitWorkflowService.workingTreeCounts")(function* (input) {
+      const uniqueCwds: Array<string> = [];
+      const seen = new Set<string>();
+      for (const cwd of input.cwds) {
+        if (seen.has(cwd)) continue;
+        seen.add(cwd);
+        uniqueCwds.push(cwd);
+      }
+      if (uniqueCwds.length === 0) {
+        return { entries: [] };
+      }
+      const entries = yield* Effect.forEach(uniqueCwds, readWorkingTreeCount, {
+        concurrency: 4,
+      }).pipe(Effect.provideService(VcsProcess.BackgroundGitWork, true));
+      return { entries };
     }),
     pullCurrentBranch: Effect.fn("GitWorkflowService.pullCurrentBranch")(function (cwd) {
       return withPullCheckoutLease(

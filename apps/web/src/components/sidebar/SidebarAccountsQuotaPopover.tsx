@@ -86,6 +86,7 @@ import { SidebarMenuButton, SidebarMenuItem, useSidebarMobile } from "../ui/side
 import { toastManager } from "../ui/toast";
 
 import { openQuotaProtection } from "../usage/QuotaProtectionDialog";
+import { revealSettingsPopout } from "../../settingsPopoutStore";
 import {
   ProtectionIcon,
   ProtectionTooltip,
@@ -1895,6 +1896,7 @@ function AccountsQuotaOverview(props: {
           }
         : {}),
     });
+    revealSettingsPopout();
   };
 
   const allEntries: QuotaAccountEntry[] = [];

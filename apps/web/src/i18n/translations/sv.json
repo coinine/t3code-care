@@ -13152,5 +13152,14 @@
   "ffe2543835965fb9": ["Uppdaterar ", ["provider"], "…"],
   "fff08167428f5fd4": ["Förklara den här ", ["term", "select", { "cr": "ändringsbegäran", "mr": "MR:en", "other": "PR:en" }]],
   "fff4e0dabbb7668d": "Ny tråd i gruppen",
-  "fffe0c4762768026": "Återställ alla"
+  "fffe0c4762768026": "Återställ alla",
+  "ce7a6614097be1a2": "Av",
+  "1ce5bc126357e2c4": "Git-ikon + antal",
+  "4b86d1c4cb5e63af": "Kompakt antal (±N)",
+  "27722f978ebb6536": "Ocommittade projektändringar",
+  "259d2536d5c98cae": "Återställ indikator för ocommittade ändringar",
+  "b2c5d6675b8acece": "Av (standard)",
+  "a9418c10b147c179": "Markerar projekt i sidopanelen diskret när det finns ocommittade Git-ändringar. Av hoppar över kontroll av arkiv.",
+  "aa3b433f26b47d35": "sidopanel projekt git status porcelain ocommittade ändringar ikon antal",
+  "8483ca204e3aeb25": [["count", "plural", { "one": [["count"], " ocommittad ändring"], "other": [["count"], " ocommittade ändringar"] }]]
 }

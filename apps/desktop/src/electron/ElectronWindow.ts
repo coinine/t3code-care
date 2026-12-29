@@ -315,13 +315,8 @@ export const make = Effect.gen(function* () {
             Electron.app.focus();
           }
 
-          if (captureReveal || !window.isVisible()) {
-            window.show();
-          }
-
-          if (captureReveal) {
-            window.moveTop();
-          }
+          window.show();
+          window.moveTop();
 
           if (platform === "darwin") {
             Electron.app.focus({ steal: true });

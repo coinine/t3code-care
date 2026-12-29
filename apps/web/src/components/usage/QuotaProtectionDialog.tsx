@@ -7,6 +7,7 @@ import {
   quotaPolicyToSave,
   quotaRuleChange,
   quotaTone,
+  quotaRequestDismissalKey,
   quotaRequestReasons,
   quotaRequestLabel,
   quotaWindowLabel,
@@ -482,7 +483,7 @@ function ProtectionReview({ account, settings }: { account: QuotaAccount; settin
         <div className="divide-y">
           {requests.map((request) => (
             <TaskAction
-              key={requestKey(account, request)}
+              key={quotaRequestDismissalKey(account, request)}
               account={account}
               request={request}
               showReasons={showReasons}
@@ -532,7 +533,7 @@ function QuotaNotice({ account, focused }: { account: QuotaAccount; focused: boo
   const seen = useRef<string | null>(null);
   const toast = useRef<string | null>(null);
   const key = JSON.stringify(
-    account.requests.map((request) => requestKey(account, request)).sort(),
+    account.requests.map((request) => quotaRequestDismissalKey(account, request)).sort(),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep one toast per batch of notices, even as the percentages and focused window change.
   useEffect(() => {
@@ -641,17 +642,6 @@ function AccountDialog({
   );
 }
 
-function requestKey(account: QuotaAccount, request: Request) {
-  return JSON.stringify([
-    account.key,
-    request.id,
-    request.instanceId,
-    request.phase,
-    request.reasons,
-    account.state.revision,
-  ]);
-}
-
 export function QuotaProtectionDialogHost() {
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const accounts = quotaAccounts(presentations).filter((account) => account.connected);
@@ -673,10 +663,14 @@ export function QuotaProtectionDialogHost() {
     );
   const pending = accounts.find((account) =>
     account.requests.some(
-      (request) => request.phase !== "notice" && !hidden.has(requestKey(account, request)),
+      (request) =>
+        request.phase !== "notice" && !hidden.has(quotaRequestDismissalKey(account, request)),
     ),
   );
-  const first = pending?.requests.find((request) => request.phase !== "notice");
+  const first = pending?.requests.find(
+    (request) =>
+      request.phase !== "notice" && !hidden.has(quotaRequestDismissalKey(pending, request)),
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Pin the foreground dialog to its account until it resolves, even when the user switches windows.
   useEffect(() => {
     if (selected || useTarget.getState().target !== target) return;
@@ -692,13 +686,9 @@ export function QuotaProtectionDialogHost() {
   const close = () => {
     if (!selected || useTarget.getState().target !== target) return;
     setHidden((previous) => {
-      const next = new Set<string>();
-      for (const account of accounts) {
-        for (const request of account.requests) {
-          const key = requestKey(account, request);
-          if ((account === selected && target?.view === "requests") || previous.has(key))
-            next.add(key);
-        }
+      const next = new Set(previous);
+      for (const request of selected.requests) {
+        next.add(quotaRequestDismissalKey(selected, request));
       }
       return next;
     });
@@ -710,7 +700,9 @@ export function QuotaProtectionDialogHost() {
         account.requests.length &&
         account.requests.every((request) => request.phase === "notice") &&
         account !== selected &&
-        account.requests.some((request) => !hidden.has(requestKey(account, request))) ? (
+        account.requests.some(
+          (request) => !hidden.has(quotaRequestDismissalKey(account, request)),
+        ) ? (
           <QuotaNotice key={account.key} account={account} focused={focused} />
         ) : null,
       )}

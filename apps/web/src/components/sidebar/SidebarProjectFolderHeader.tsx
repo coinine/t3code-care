@@ -2,14 +2,16 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
-import { ChevronDownIcon, PinIcon, PlusIcon } from "lucide-react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import type { SidebarProjectDirtyIndicator } from "@t3tools/contracts/settings";
+import { ChevronDownIcon, GitBranchIcon, PinIcon, PlusIcon } from "lucide-react";
+import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { memo, useRef, useState, type PointerEvent } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { contextMenuSourceOf } from "../../contextMenuSource";
+import { formatProjectDirtyCount } from "../../hooks/useSidebarProjectDirtyCounts";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useProjectGroupUpdate, type useProjectPin } from "../../hooks/useProjectGroupUpdate";
 import { Input } from "../ui/input";
@@ -58,6 +60,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   onEdit: (key: string | null) => void;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
+  dirtyIndicatorMode?: SidebarProjectDirtyIndicator;
+  dirtyFileCount?: number;
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
   onOpenSettings: (group: SidebarProjectSnapshot) => void;
@@ -92,6 +96,20 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
     return <ProjectNameEditor group={group} onEdit={props.onEdit} />;
   }
   const hasCount = collapsed && hiddenThreads.length > 0;
+  const dirtyCount = props.dirtyFileCount ?? 0;
+  const showIconDirtyIndicator = props.dirtyIndicatorMode === "icon" && dirtyCount > 0;
+  const showCountDirtyIndicator = props.dirtyIndicatorMode === "count" && dirtyCount > 0;
+  const formattedDirtyCount = dirtyCount > 0 ? formatProjectDirtyCount(dirtyCount) : "";
+  const dirtyTooltipLabel =
+    dirtyCount > 0
+      ? gt`${plural(
+          { count: dirtyCount },
+          {
+            one: part`${{ count: dirtyCount }} uncommitted change`,
+            other: part`${{ count: dirtyCount }} uncommitted changes`,
+          },
+        )}`
+      : "";
   return (
     <li
       data-testid="sidebar-project-folder"
@@ -128,12 +146,32 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           props.dropCandidate && "bg-primary/5 ring-1 ring-inset ring-primary/35",
         )}
       >
-        <ProjectFavicon
-          defer
-          project={group}
-          fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
-          className="pointer-events-none size-4 shrink-0"
-        />
+        <span className="relative flex size-4 shrink-0 items-center justify-center">
+          <ProjectFavicon
+            defer
+            project={group}
+            fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
+            className="pointer-events-none size-4 shrink-0"
+          />
+          {showIconDirtyIndicator ? (
+            <SharedTooltipTrigger
+              render={
+                <span
+                  data-testid="sidebar-project-dirty-icon"
+                  aria-label={dirtyTooltipLabel}
+                  className="absolute inset-0 z-20 flex items-center justify-center rounded-sm bg-white/75 text-info-foreground ring-1 ring-info/30 dark:bg-black/75"
+                />
+              }
+              label={dirtyTooltipLabel}
+              align="start"
+            >
+              <GitBranchIcon aria-hidden className="size-3.5 shrink-0" />
+              <span className="pointer-events-none absolute top-full left-1/2 mt-1 inline-flex min-w-4 -translate-x-1/2 items-center justify-center rounded-full bg-info/8 px-1 py-px text-3xs leading-none font-semibold whitespace-nowrap tabular-nums text-info-foreground dark:bg-info/12">
+                {formattedDirtyCount}
+              </span>
+            </SharedTooltipTrigger>
+          ) : null}
+        </span>
         <SharedTooltipTrigger
           render={
             <span
@@ -192,6 +230,20 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             </span>
           ) : null}
         </span>
+        {showCountDirtyIndicator ? (
+          <SharedTooltipTrigger
+            render={
+              <span
+                data-testid="sidebar-project-dirty-count"
+                aria-label={dirtyTooltipLabel}
+                className="inline-flex shrink-0 items-center rounded-sm bg-info/8 px-1 py-px text-3xs font-medium tabular-nums text-info-foreground dark:bg-info/12"
+              />
+            }
+            label={dirtyTooltipLabel}
+          >
+            ±{formattedDirtyCount}
+          </SharedTooltipTrigger>
+        ) : null}
         <ChevronDownIcon
           aria-hidden
           className={cn(
@@ -200,45 +252,67 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           )}
         />
       </button>
-      {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
+      {/* Sits over the count, which hides on hover or focus, and left of the chevron (and dirty pill when shown). */}
       <span
         className={cn(
-          "absolute inset-y-0 right-6 flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
-          menuOpen && "opacity-100",
+          showCountDirtyIndicator
+            ? "pointer-events-none absolute inset-y-0 right-(--sidebar-row-content-inset) flex items-center gap-2.5"
+            : "absolute inset-y-0 right-6 flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
+          !showCountDirtyIndicator && menuOpen && "opacity-100",
         )}
       >
-        <SidebarProjectFolderMenu
-          group={group}
-          rowId={rowId}
-          open={menuOpen}
-          onOpenChange={setMenuOpen}
-          projectActions={props.projectActions}
-          onRename={() => {
-            setMenuOpen(false);
-            props.onEdit(group.projectKey);
-          }}
-          onOpenSettings={props.onOpenSettings}
-        />
-        <SharedTooltipTrigger
-          render={
-            <Button
-              data-sidebar-action-for={rowId}
-              size="icon-xs"
-              variant="ghost-muted"
-              aria-label={gt`New thread in ${{ project: group.displayName }}`}
-              onClick={() => props.onNewThread(group)}
-            />
-          }
-          label={
-            <>
-              <T>
-                New thread in <Var>{group.displayName}</Var>
-              </T>
-            </>
-          }
+        <span
+          className={cn(
+            showCountDirtyIndicator
+              ? "pointer-events-auto flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100"
+              : "contents",
+            showCountDirtyIndicator && menuOpen && "opacity-100",
+          )}
         >
-          <PlusIcon aria-hidden />
-        </SharedTooltipTrigger>
+          <SidebarProjectFolderMenu
+            group={group}
+            rowId={rowId}
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            projectActions={props.projectActions}
+            onRename={() => {
+              setMenuOpen(false);
+              props.onEdit(group.projectKey);
+            }}
+            onOpenSettings={props.onOpenSettings}
+          />
+          <SharedTooltipTrigger
+            render={
+              <Button
+                data-sidebar-action-for={rowId}
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt`New thread in ${{ project: group.displayName }}`}
+                onClick={() => props.onNewThread(group)}
+              />
+            }
+            label={
+              <>
+                <T>
+                  New thread in <Var>{group.displayName}</Var>
+                </T>
+              </>
+            }
+          >
+            <PlusIcon aria-hidden />
+          </SharedTooltipTrigger>
+        </span>
+        {showCountDirtyIndicator ? (
+          <>
+            <span
+              aria-hidden
+              className="invisible inline-flex shrink-0 items-center rounded-sm px-1 py-px text-3xs font-medium tabular-nums"
+            >
+              ±{formattedDirtyCount}
+            </span>
+            <span aria-hidden className="size-3 shrink-0" />
+          </>
+        ) : null}
       </span>
     </li>
   );

@@ -12878,5 +12878,14 @@
   "ffe2543835965fb9": ["Updating ", ["provider"], "…"],
   "fff08167428f5fd4": ["Explain this ", ["term", "select", { "cr": "change request", "mr": "MR", "other": "PR" }]],
   "fff4e0dabbb7668d": "New thread in group",
-  "fffe0c4762768026": "Reset all"
+  "fffe0c4762768026": "Reset all",
+  "ce7a6614097be1a2": "Off",
+  "1ce5bc126357e2c4": "Git icon + count",
+  "4b86d1c4cb5e63af": "Compact count (±N)",
+  "27722f978ebb6536": "Project uncommitted changes",
+  "259d2536d5c98cae": "Reset project uncommitted changes indicator to default",
+  "b2c5d6675b8acece": "Off (default)",
+  "a9418c10b147c179": "Passively mark projects in the sidebar that have uncommitted Git changes. Off skips checking repositories.",
+  "aa3b433f26b47d35": "sidebar project git status porcelain uncommitted dirty changes badge icon count",
+  "8483ca204e3aeb25": [["count", "plural", { "one": [["count"], " uncommitted change"], "other": [["count"], " uncommitted changes"] }]]
 }

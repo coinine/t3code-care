@@ -24,6 +24,7 @@ import {
   DEFAULT_UNIFIED_SETTINGS,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
+  SidebarProjectDirtyIndicator,
   SidebarProjectSortOrder,
   ScreenReaderAnnouncements,
   ToolCallVisibility,
@@ -164,6 +165,13 @@ const SIDEBAR_PROJECT_SORT_ORDER_LABELS: Record<SidebarProjectSortOrder, string>
   manual: msg("Manual"),
 };
 const isSidebarProjectSortOrder = Schema.is(SidebarProjectSortOrder);
+
+const SIDEBAR_PROJECT_DIRTY_INDICATOR_LABELS: Record<SidebarProjectDirtyIndicator, string | Msg> = {
+  off: msg({ context: "sidebar uncommitted changes indicator" })`Off`,
+  icon: msg({ context: "sidebar uncommitted changes indicator" })`Git icon + count`,
+  count: msg({ context: "sidebar uncommitted changes indicator" })`Compact count (±N)`,
+};
+const isSidebarProjectDirtyIndicator = Schema.is(SidebarProjectDirtyIndicator);
 
 const TIMESTAMP_FORMAT_LABELS = {
   locale: msg("System default"),
@@ -565,6 +573,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarProjectSortOrder !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder
       ? [gt`Project order`]
       : []),
+    ...(settings.sidebarProjectDirtyIndicator !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarProjectDirtyIndicator
+      ? [gt`Project uncommitted changes`]
+      : []),
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
       ? [gt`Working section`]
       : []),
@@ -783,6 +795,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
+      sidebarProjectDirtyIndicator: DEFAULT_UNIFIED_SETTINGS.sidebarProjectDirtyIndicator,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
@@ -1015,6 +1028,8 @@ export function GeneralSettingsPanel() {
                 onClick={() =>
                   updateSettings({
                     sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
+                    sidebarProjectDirtyIndicator:
+                      DEFAULT_UNIFIED_SETTINGS.sidebarProjectDirtyIndicator,
                   })
                 }
               />
@@ -1044,6 +1059,60 @@ export function GeneralSettingsPanel() {
                     {m(SIDEBAR_PROJECT_SORT_ORDER_LABELS[sortOrder])}
                   </SelectItem>
                 ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          {...setting("project-dirty-indicator")}
+          description={
+            <T>
+              Passively mark projects in the sidebar that have uncommitted Git changes. Off skips
+              checking repositories.
+            </T>
+          }
+          resetAction={
+            settings.sidebarProjectDirtyIndicator !==
+            DEFAULT_UNIFIED_SETTINGS.sidebarProjectDirtyIndicator ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset project uncommitted changes indicator to default`}
+                onClick={() =>
+                  updateSettings({
+                    sidebarProjectDirtyIndicator:
+                      DEFAULT_UNIFIED_SETTINGS.sidebarProjectDirtyIndicator,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.sidebarProjectDirtyIndicator}
+              onValueChange={(value) => {
+                if (isSidebarProjectDirtyIndicator(value)) {
+                  updateSettings({ sidebarProjectDirtyIndicator: value });
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-auto sm:min-w-44!"
+                aria-label={gt`Project uncommitted changes`}
+              >
+                <SelectValue>
+                  {m(SIDEBAR_PROJECT_DIRTY_INDICATOR_LABELS[settings.sidebarProjectDirtyIndicator])}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="off">
+                  {gt`Off (default)`}
+                </SelectItem>
+                <SelectItem hideIndicator value="icon">
+                  {m(SIDEBAR_PROJECT_DIRTY_INDICATOR_LABELS.icon)}
+                </SelectItem>
+                <SelectItem hideIndicator value="count">
+                  {m(SIDEBAR_PROJECT_DIRTY_INDICATOR_LABELS.count)}
+                </SelectItem>
               </SelectPopup>
             </Select>
           }

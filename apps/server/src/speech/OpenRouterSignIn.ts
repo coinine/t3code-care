@@ -19,6 +19,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as CloudSpeech from "./CloudSpeech.ts";
+import { makeEnvProxyFetch } from "./envProxyFetch.ts";
 
 const AUTHORIZE_URL = "https://openrouter.ai/auth";
 const EXCHANGE_URL = "https://openrouter.ai/api/v1/auth/keys";
@@ -52,6 +53,7 @@ const make = Effect.gen(function* () {
   const http = yield* HttpClient.HttpClient;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
+  const withProxyFetch = yield* makeEnvProxyFetch;
   const pending = new Map<string, { readonly verifier: string; readonly expiresAt: number }>();
   // How finished sign-ins ended, kept as long as a sign-in could still be waited on.
   const outcomes = new Map<
@@ -108,6 +110,7 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
         Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+        withProxyFetch,
         Effect.mapError((cause) => new OpenRouterSignInError({ reason: "unavailable", cause })),
       );
     if (response.status === 400 || response.status === 403)

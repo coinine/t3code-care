@@ -43,6 +43,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverProbeSub2Api]: "server",
   [WS_METHODS.serverSetQuotaProtection]: "server",
   [WS_METHODS.serverResolveQuotaProtection]: "server",
+  [WS_METHODS.serverSubscribeStartupCommands]: "server",
+  [WS_METHODS.serverControlStartupCommand]: "server",
   [WS_METHODS.serverRefreshProviders]: "server",
   [WS_METHODS.toolsList]: "server",
   [WS_METHODS.toolsAgentMcpServers]: "server",

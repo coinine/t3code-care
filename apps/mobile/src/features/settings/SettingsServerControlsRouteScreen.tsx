@@ -26,6 +26,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { BranchNamingSettings } from "./components/BranchNamingSettings";
 import { DatabaseStorageNotice } from "./components/DatabaseStorageNotice";
+import { StartupCommandsSection } from "./components/StartupCommandsSection";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { SettingsSection } from "./components/SettingsSection";
@@ -687,6 +688,15 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     />
                   </View>
                 </SettingsSection>
+                {!projectSelected && selectedTargets.length === 1 && reference !== null ? (
+                  <StartupCommandsSection
+                    environmentId={selectedTargets[0]!.environmentId}
+                    commands={reference.settings.startupCommands}
+                    disabled={disabled}
+                    managedReason={managed("startupCommands")}
+                    onWrite={write}
+                  />
+                ) : null}
               </>
             ) : null}
           </>

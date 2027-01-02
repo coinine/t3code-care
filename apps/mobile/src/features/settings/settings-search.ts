@@ -217,6 +217,9 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`provider updates`,
     msg({ context: "settings search keyword" })`restart`,
     msg({ context: "settings search keyword" })`manage environments`,
+    msg({ context: "settings search keyword" })`startup commands`,
+    msg({ context: "settings search keyword" })`tunnel`,
+    msg({ context: "settings search keyword" })`cloudflared`,
   ],
   SettingsAbout: [
     msg({ context: "settings search keyword" })`version`,

@@ -5,8 +5,11 @@ import {
   AuthAccessWriteScope,
   AuthSettingsWriteScope,
   AuthProvidersManageScope,
+  AuthTerminalOperateScope,
   type AuthEnvironmentScope,
 } from "./auth.ts";
+import { StartupCommands } from "./startupCommand.ts";
+export * from "./startupCommand.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Duration from "effect/Duration";
@@ -1792,6 +1795,8 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Skill names hidden from every agent on this environment. */
   disabledSkills: DisabledSkills.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** Host-level commands started automatically with the T3 Code server. */
+  startupCommands: StartupCommands.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -2515,6 +2520,7 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Struct({ projectId: ProjectId, name: McpServerName }),
   ),
   disabledSkills: Schema.optionalKey(DisabledSkills),
+  startupCommands: Schema.optionalKey(StartupCommands),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 
@@ -2587,6 +2593,8 @@ export function requiredScopesForServerSettingsPatch(
     ...(changesAccess ? [AuthAccessWriteScope] : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
     ...(carriesProjectScripts(patch) ? [AuthOrchestrationOperateScope] : []),
+    // Saving startup commands runs shell commands on the host automatically at server startup.
+    ...(patch.startupCommands !== undefined ? [AuthTerminalOperateScope] : []),
   ];
 }
 

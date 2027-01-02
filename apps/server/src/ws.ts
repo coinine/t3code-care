@@ -115,6 +115,7 @@ import {
   type CompactServerConfig,
   type ResolvedKeybindingsConfig,
   SERVER_SETTINGS_DEFAULTS_DIGEST,
+  StartupCommandError,
   type ServerConfig as ClientServerConfig,
   type ServerConfigStreamEvent,
   type ServerDirectEndpoint,
@@ -232,6 +233,7 @@ import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
 import * as QuotaProtection from "./provider/QuotaProtection.ts";
+import * as StartupCommandService from "./startupCommands/StartupCommandService.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
@@ -3431,6 +3433,9 @@ const layerWsRpc = (
         const quota = Option.getOrUndefined(
           yield* Effect.serviceOption(QuotaProtection.QuotaProtection),
         );
+        const startupCommands = Option.getOrUndefined(
+          yield* Effect.serviceOption(StartupCommandService.StartupCommandService),
+        );
         const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
         const acpRegistryCatalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
         const acpRegistryRuntimeCoordinator =
@@ -4046,6 +4051,18 @@ const layerWsRpc = (
                   Effect.orElseSucceed(() => false),
                 ),
             ) ?? Effect.succeed(false),
+          [WS_METHODS.serverSubscribeStartupCommands]: (_input) =>
+            startupCommands?.subscribeStatus() ?? Stream.succeed({ commands: [] }),
+          [WS_METHODS.serverControlStartupCommand]: (input) =>
+            startupCommands
+              ? startupCommands.control(input)
+              : Effect.fail(
+                  new StartupCommandError({
+                    commandId: input.id,
+                    operation: input.action,
+                    reason: "unavailable",
+                  }),
+                ),
           [WS_METHODS.serverSearchAcpRegistry]: (input) =>
             acpRegistryCatalog
               .search(input)

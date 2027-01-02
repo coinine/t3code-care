@@ -57,6 +57,7 @@ import {
   uniformMobileSetting,
 } from "./scopedServerSettings.ts";
 import { SourceControlSections } from "./SourceControlScreens.tsx";
+import { StartupCommandsSection } from "./StartupCommandsSection.tsx";
 
 export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = {
   threads: msg({ context: "settings page title" })`Threads`,
@@ -937,6 +938,10 @@ export function ServerSettingsScreen() {
             toggle={toggle}
             onOpenEnvironment={(environmentId) => navigation.push("Environment", { environmentId })}
             targets={selectedTargets}
+            startupCommands={reference.settings.startupCommands}
+            startupCommandsDisabled={!canWrite || pending}
+            startupCommandsManagedReason={managed("startupCommands")}
+            onWrite={write}
           />
         ) : null}
 
@@ -960,6 +965,10 @@ function MaintenanceSections(props: {
     description: string,
   ) => ReactNode;
   readonly onOpenEnvironment: (environmentId: SettingsTarget["environmentId"]) => void;
+  readonly startupCommands: ServerSettings["startupCommands"];
+  readonly startupCommandsDisabled: boolean;
+  readonly startupCommandsManagedReason?: string | undefined;
+  readonly onWrite: (patch: ServerSettingsPatch) => void;
 }) {
   const m = useMessages();
   return (
@@ -1003,6 +1012,15 @@ function MaintenanceSections(props: {
           ),
         )}
       </GroupedSection>
+      {!props.projectSelected && props.targets.length === 1 ? (
+        <StartupCommandsSection
+          environmentId={props.targets[0]!.environmentId}
+          commands={props.startupCommands}
+          disabled={props.startupCommandsDisabled}
+          managedReason={props.startupCommandsManagedReason}
+          onWrite={props.onWrite}
+        />
+      ) : null}
     </>
   );
 }

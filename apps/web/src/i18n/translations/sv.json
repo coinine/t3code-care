@@ -20169,6 +20169,35 @@
     " ",
     "/ 30 s"
   ],
+  "49fceb394de5fe6c": "Background service",
+  "c4cfebbde7d49956": "Run once on startup",
+  "6cb39fd84f86240d": "service",
+  "747bd3e2ac78bcc4": "run once",
+  "ada5c24d8f918389": "Cloudflare Tunnel (token file)",
+  "09140c311373968a": "Cloudflare Quick Tunnel",
+  "2d888347042b07f6": "Custom script",
+  "1ebd8a5ff3c7fe66": "Enter a name for this startup command.",
+  "cd6569974ca8ece7": "Name is too long.",
+  "6ad0b8cc535988ce": "Enter a command to run.",
+  "750724d9b93d0ccc": "Command is too long.",
+  "fea08529ee13bc3f": "Working directory path is too long.",
+  "41a7f38f88b75c50": ["You can configure up to ", ["max"], " startup commands per environment."],
+  "1a58fa4dc01efa2c": "Startup commands",
+  "86c22006b88d25b3": "Run host commands automatically when this T3 Code server starts, such as a Cloudflare Tunnel or setup script. Commands stop automatically when the server exits.",
+  "00e6ca194a3aa333": "Select one environment",
+  "4a527784966b0e88": "Startup commands run on a specific host. Narrow the scope above to one connected environment to configure and monitor its startup commands.",
+  "8eb52cb5c4cb8f5c": "Could not save startup commands",
+  "4bbd68d759737db6": "Failed to update settings.",
+  "211fa3cbb6c795b7": "Startup command action failed",
+  "1ddf61da4dc7ddc8": "The server rejected this command action.",
+  "0bd84d799e5b3900": ["PID ", ["pid"]],
+  "b287ce671006a342": ["Restarts: ", ["count"]],
+  "831b039d75ba91ca": ["Working directory: ", ["cwd"]],
+  "1da2641d3d58ce3b": ["Logs (", ["count"], ")"],
+  "594c5908a935e365": "Logs",
+  "b72e8f72cbb9e9b3": "Start",
+  "03c19701d7b8dbe9": ["Restart ", ["name"]],
+  "9f7e11e10f43ec0f": "Restart",
   "cabd8a3de13ec801": "Alla lokala filer",
   "4d6851557ad60082": "Ej committade ändringar",
   "768b9a26068535b1": "Redigerade spårade filer",
@@ -21304,6 +21333,7 @@
   "dc537c6650e2c7b3": "installerade cli versioner nyare tillgänglig codex claude cursor grok fx kiro opencode",
   "e53f6cbec5550e10": "återuppta pågående aktiv avbrutet arbete omstart starta om dator krasch skrivbord uppdatering automatiskt",
   "613eaeb9848690c9": "caffeinate viloläge förhindra håll vaken ström laptop lock förhindra",
+  "5ec074b824d7d120": "startup command boot launch companion tunnel cloudflared ngrok frpc script daemon oneshot auto start",
   "97da9f198299a802": "balanserad prestanda batterisparläge avancerat git fetch leverantör hälsa uppdatera värd ström övervakning inaktiv policy",
   "2daed4667c7dad3b": "standard arbetsyta läge utkast lokal worktree",
   "bc2c491bd598d957": "Submoduler",
@@ -22655,6 +22685,97 @@
   "44d2da5f43eb82da": "Tillbaka till listan över körningar",
   "653d4c0672c71cf7": "Avbryt körningen",
   "d7d74ac6a9f96f6a": "Stoppa",
+  "a549d84835aceb25": ["Run ", ["name"], " on startup"],
+  "be53fcb88a74fd09": "Edit",
+  "d09e9974f4c1a742": "Add startup command",
+  "b89450719c1b4afa": "Requires settings write and terminal execute permissions on this environment.",
+  "f8e23caa13f46eed": "Add",
+  "f5d59a6853f635e6": "Edit startup command",
+  "26f70f659dfdc490": "Templates",
+  "35887cfb21e853ba": "Cloudflare Tunnel",
+  "8df1d16b2255e3a3": "Run mode",
+  "32c0e82efde44d77": "Working directory (optional)",
+  "e77e0f757866f141": "~ (home directory)",
+  "5c375f36613679d8": "Run automatically on startup",
+  "bfe879f919613616": "Starts automatically when T3 Code starts and immediately after saving.",
+  "773481545b39a49d": "Runs once each time the T3 Code server starts.",
+  "c0c9628435696194": "Auto-restart on exit",
+  "2219ecc83bade4bb": "Restart with exponential backoff if the service exits unexpectedly.",
+  "dda0b75fc5854fda": "Delete",
+  "3cc6d07228f51758": [
+    "No startup commands configured yet. Add a command to automatically launch a tunnel (such as ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "cloudflared"
+    },
+    ") or local script whenever T3 Code starts."
+  ],
+  "62a26b67f9e65455": [
+    "Environment variables ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "T3_SERVER_ORIGIN"
+    },
+    ", ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "T3_SERVER_PORT"
+    },
+    ", and",
+    " ",
+    {
+      "t": "code",
+      "i": 3,
+      "c": "T3_BASE_DIR"
+    },
+    " are injected automatically."
+  ],
+  "a869b88ecddd38dc": "No output captured yet.",
+  "a23b1b4268df8764": [
+    "Runs on the host machine when T3 Code starts. Prefer token files (such as",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "--token-file"
+    },
+    ") over pasting secrets directly into the command."
+  ],
+  "9061d5ce5250e83c": [
+    "Executed with ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " on macOS/Linux and ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " on Windows. Available variables: ",
+    {
+      "t": "code",
+      "i": 3,
+      "c": "$T3_SERVER_ORIGIN"
+    },
+    ", ",
+    {
+      "t": "code",
+      "i": 4,
+      "c": "$T3_SERVER_PORT"
+    },
+    ",",
+    " ",
+    {
+      "t": "code",
+      "i": 5,
+      "c": "$T3_BASE_DIR"
+    },
+    "."
+  ],
   "3ef72248aecef948": ["tog ", ["duration"]],
   "4de86ef104523c56": [["duration"], " hittills"],
   "21e5f768537773a1": "Vad körningen rörde",

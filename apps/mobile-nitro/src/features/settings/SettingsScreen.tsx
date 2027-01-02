@@ -578,6 +578,9 @@ function settingsSections(input: {
               ? [msg({ context: "settings search keyword" })`agent feedback`]
               : []),
             msg({ context: "settings search keyword" })`keep awake`,
+            msg({ context: "settings search keyword" })`startup commands`,
+            msg({ context: "settings search keyword" })`tunnel`,
+            msg({ context: "settings search keyword" })`cloudflared`,
           ],
           open: serverPage("maintenance"),
         },

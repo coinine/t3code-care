@@ -78,6 +78,7 @@ import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow, sameSnoozePresets } from "./SnoozePresetsSettings";
+import { StartupCommandsSettings } from "./StartupCommandsSettings";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { managedTelemetryOffMessage, usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import {
@@ -2853,6 +2854,8 @@ export function MaintenanceSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      <StartupCommandsSettings />
 
       <StorageCleanupSections />
 

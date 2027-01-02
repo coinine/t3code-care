@@ -110,6 +110,7 @@ export {
   type ServerConfigSubscriptionOptions,
 } from "./environmentServers.ts";
 export * as EnvironmentServers from "./environmentServers.ts";
+export * from "./startupCommands.ts";
 
 function mapLifecycleResult<A, E>(
   result: AsyncResult.AsyncResult<EnvironmentServerLifecycleState, E>,
@@ -1795,6 +1796,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:home-widgets:live",
       tag: WS_METHODS.homeWidgetsSubscribe,
     }),
+    startupCommandsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:startup-commands:live",
+      tag: WS_METHODS.serverSubscribeStartupCommands,
+    }),
     // A cold transcript scan is measured in seconds, so persist settled daily summaries
     // locally and keep results warm across window switches and revisits. Automatic reads
     // allow the server to reuse a recent superset scan; explicit Refresh forces a fresh scan.
@@ -2357,6 +2362,14 @@ export function createServerEnvironmentAtoms<R, E>(
       concurrency: {
         mode: "singleFlight",
         key: ({ environmentId }) => environmentId,
+      },
+    }),
+    controlStartupCommand: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:server:startup-commands:control",
+      tag: WS_METHODS.serverControlStartupCommand,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => `${environmentId}:${input.id}`,
       },
     }),
   };

@@ -221,6 +221,12 @@ import {
   ProviderUploadFeedbackResult,
 } from "./provider.ts";
 import { SetQuotaProtectionInput, ResolveQuotaProtectionInput } from "./quotaProtection.ts";
+import {
+  StartupCommandControlInput,
+  StartupCommandError,
+  StartupCommandRuntimeStatus,
+  StartupCommandsStatusSnapshot,
+} from "./startupCommand.ts";
 import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance.ts";
 import {
   IssueCandidates,
@@ -660,6 +666,8 @@ export const WS_METHODS = {
   serverProbeSub2Api: "server.probeSub2Api",
   serverSetQuotaProtection: "server.setQuotaProtection",
   serverResolveQuotaProtection: "server.resolveQuotaProtection",
+  serverSubscribeStartupCommands: "server.subscribeStartupCommands",
+  serverControlStartupCommand: "server.controlStartupCommand",
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
@@ -2857,6 +2865,17 @@ export const WsRpcGroup = RpcGroup.make(
     payload: ResolveQuotaProtectionInput,
     success: Schema.Boolean,
     error: EnvironmentAuthorizationError,
+  }),
+  Rpc.make(WS_METHODS.serverSubscribeStartupCommands, {
+    payload: Schema.Struct({}),
+    success: StartupCommandsStatusSnapshot,
+    error: EnvironmentAuthorizationError,
+    stream: true,
+  }),
+  Rpc.make(WS_METHODS.serverControlStartupCommand, {
+    payload: StartupCommandControlInput,
+    success: StartupCommandRuntimeStatus,
+    error: Schema.Union([StartupCommandError, EnvironmentAuthorizationError]),
   }),
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,

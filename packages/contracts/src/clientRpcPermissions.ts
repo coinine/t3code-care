@@ -42,6 +42,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverProbeSub2Api]: AuthProvidersManageScope,
   [WS_METHODS.serverSetQuotaProtection]: AuthProvidersManageScope,
   [WS_METHODS.serverResolveQuotaProtection]: AuthOrchestrationOperateScope,
+  [WS_METHODS.serverControlStartupCommand]: AuthTerminalOperateScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
   [WS_METHODS.pullRequestsRunAction]: AuthSourceControlWriteScope,
   [WS_METHODS.pullRequestsUpdate]: AuthSourceControlWriteScope,
